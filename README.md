@@ -14,6 +14,7 @@ This project decouples the User Interface (the website) from the Data (Google Sh
   - Add, edit, and delete transactions (full-access mode).
   - **Split Transactions:** Break down a single bank entry into multiple categories or projects.
   - Bulk operations and filtering.
+  - **Range selection:** Shift+click a transaction checkbox to select every row between the last click and the Shift click, and Ctrl/Cmd+click to toggle a single row without clearing the others. The same works in the transaction and analysis filter lists, Tags, Add Trip and the AI review dialog.
 - **Tagging System:**
   - Robust categorization (Category, Trip/Event, Type).
   - "Smart" relationship mapping (e.g., specific Trips belong to specific Types).

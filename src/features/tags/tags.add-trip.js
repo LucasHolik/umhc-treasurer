@@ -2,6 +2,7 @@ import store from "../../core/state.js";
 import SortableTable from "../../shared/sortable-table.component.js";
 import ModalComponent from "../../shared/modal.component.js";
 import { withSearchInputAttributes } from "../../shared/search-input.js";
+import { bindCheckboxRange } from "../../shared/checkbox-range.js";
 import { el, replace } from "../../core/dom.js";
 
 export default class TagsAddTrip {
@@ -25,6 +26,7 @@ export default class TagsAddTrip {
 
     // UI Components
     this.tableComponent = null;
+    this.typeFilterRangeBinder = null;
 
     // Bindings
     this.render = this.render.bind(this);
@@ -49,6 +51,10 @@ export default class TagsAddTrip {
   }
 
   render() {
+    // A new render replaces the whole section, including the type filter list,
+    // so drop the binder bound to the old list before building a new one.
+    this.destroyTypeFilterRangeBinder();
+
     const header = el(
       "div",
       {
@@ -201,12 +207,18 @@ export default class TagsAddTrip {
     const container = this.element.querySelector("#type-filter-list");
     if (!container) return;
 
+    this.ensureTypeFilterRangeBinder(container);
+
     const NO_TYPE = TagsAddTrip.NO_TYPE;
     const children = [];
 
     // 1. No Type Option
     const noTypeUid = `add-trip-type-none`;
-    const noTypeCb = el("input", { type: "checkbox", id: noTypeUid });
+    const noTypeCb = el("input", {
+      type: "checkbox",
+      id: noTypeUid,
+      dataset: { selectId: NO_TYPE },
+    });
     noTypeCb.checked = this.typeFilterSet.has(NO_TYPE);
     noTypeCb.addEventListener("change", (e) => {
       if (e.target.checked) this.typeFilterSet.add(NO_TYPE);
@@ -272,7 +284,12 @@ export default class TagsAddTrip {
       const uid = `filter-type-${index}`;
       const isChecked = this.typeFilterSet.has(type);
 
-      const checkbox = el("input", { type: "checkbox", id: uid, value: type });
+      const checkbox = el("input", {
+        type: "checkbox",
+        id: uid,
+        value: type,
+        dataset: { selectId: type },
+      });
       checkbox.checked = isChecked;
       checkbox.addEventListener("change", (e) => {
         if (e.target.checked) this.typeFilterSet.add(type);
@@ -292,6 +309,45 @@ export default class TagsAddTrip {
     });
 
     replace(container, ...children);
+  }
+
+  /**
+   * Binds one range handler to the type filter list, lazily and once. The list
+   * container survives every renderFilters() call, so the binder and its
+   * anchor do too.
+   * @param {HTMLElement} container
+   */
+  ensureTypeFilterRangeBinder(container) {
+    if (this.typeFilterRangeBinder) return;
+
+    this.typeFilterRangeBinder = bindCheckboxRange(container, {
+      onRange: (ids, checked) => this.handleTypeFilterRange(ids, checked),
+    });
+  }
+
+  destroyTypeFilterRangeBinder() {
+    if (this.typeFilterRangeBinder) {
+      this.typeFilterRangeBinder.destroy();
+      this.typeFilterRangeBinder = null;
+    }
+  }
+
+  /**
+   * Applies a Shift+click range to the type filter, then refreshes the filter
+   * checkboxes and the table once each. A plain, Ctrl or Cmd click still goes
+   * through each checkbox's own change handler.
+   * @param {string[]} ids - the type ids in the range, in DOM order
+   * @param {boolean} checked
+   */
+  handleTypeFilterRange(ids, checked) {
+    ids.forEach((id) => {
+      if (checked) this.typeFilterSet.add(id);
+      else this.typeFilterSet.delete(id);
+    });
+    this.renderFilters();
+    if (this.tableComponent) {
+      this.tableComponent.update(this.getFilteredData());
+    }
   }
 
   getFilteredData() {
@@ -367,5 +423,16 @@ export default class TagsAddTrip {
     if (this.callbacks.onSave) {
       this.callbacks.onSave(selected, this.targetTypeName);
     }
+  }
+
+  destroy() {
+    this.destroyTypeFilterRangeBinder();
+    if (
+      this.tableComponent &&
+      typeof this.tableComponent.destroy === "function"
+    ) {
+      this.tableComponent.destroy();
+    }
+    this.tableComponent = null;
   }
 }

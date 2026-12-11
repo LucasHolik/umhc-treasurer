@@ -67,6 +67,26 @@ const openModal = (options = {}) => {
 const q = (selector) => document.querySelector(selector);
 const qa = (selector) => Array.from(document.querySelectorAll(selector));
 
+/**
+ * Dispatches a click. The browser toggles the checkbox as the click's default
+ * action; no pseudo state is set by hand, so the binder sees the state the
+ * click produced.
+ * @param {HTMLInputElement} checkbox
+ * @param {MouseEventInit} modifiers
+ * @returns {MouseEvent}
+ */
+const clickCheckbox = (checkbox, modifiers = {}) => {
+  const event = new MouseEvent("click", {
+    bubbles: true,
+    cancelable: true,
+    ...modifiers,
+  });
+  checkbox.dispatchEvent(event);
+  return event;
+};
+
+const ticksState = () => qa(".suggest-row__tick").map((tick) => tick.checked);
+
 // A failing assertion can leave a dialog open, and its document keydown
 // listener would leak into later tests, so close every instance here.
 afterEach(() => {
@@ -616,6 +636,146 @@ test("clicking the active pill trigger toggles TagSelector closed and restores f
   assert.equal(popover.style.display, "none");
   assert.ok(q(".modal-overlay"));
   assert.equal(document.activeElement, trigger);
+
+  modal.close(null);
+  await result;
+});
+
+const fourTaggedRows = () => [
+  { row: 2, category: "Food" },
+  { row: 3, category: "Transport" },
+  { row: 4, category: "Gear" },
+  { row: 5, category: "Fuel" },
+];
+
+test("Shift-click selects the inclusive range of enabled ticks", async () => {
+  const { modal, result } = openModal({ suggestions: fourTaggedRows() });
+
+  // Every row starts ticked, so clear them before ranging.
+  q(".suggest-toggle").click();
+  clickCheckbox(qa(".suggest-row__tick")[0]);
+  const shiftEvent = clickCheckbox(qa(".suggest-row__tick")[2], {
+    shiftKey: true,
+  });
+
+  assert.equal(shiftEvent.defaultPrevented, true);
+  // The binder reapplies the clicked state after the cancelled click.
+  await Promise.resolve();
+  assert.deepEqual(ticksState(), [true, true, true, false]);
+  assert.equal(q(".suggest-count").textContent, "3 of 4 selected");
+  assert.equal(q("#suggest-apply-btn").textContent, "Apply 3 suggestions");
+
+  modal.close(null);
+  await result;
+});
+
+test("a disabled tick inside a range is skipped and cannot be Shift-clicked", async () => {
+  const { modal, result } = openModal({
+    suggestions: [
+      { row: 2, category: "Food" },
+      { row: 3 },
+      { row: 5, category: "Fuel" },
+    ],
+  });
+
+  q(".suggest-toggle").click();
+  clickCheckbox(qa(".suggest-row__tick")[0]);
+  assert.equal(q(".suggest-count").textContent, "1 of 3 selected");
+
+  const disabledTick = qa(".suggest-row__tick")[1];
+  assert.equal(disabledTick.disabled, true);
+  clickCheckbox(disabledTick, { shiftKey: true });
+  assert.equal(q(".suggest-count").textContent, "1 of 3 selected");
+  assert.equal(disabledTick.checked, false);
+
+  clickCheckbox(qa(".suggest-row__tick")[2], { shiftKey: true });
+  await Promise.resolve();
+
+  assert.deepEqual(ticksState(), [true, false, true]);
+  assert.equal(qa(".suggest-row__tick")[1].disabled, true);
+  assert.equal(q(".suggest-count").textContent, "2 of 3 selected");
+
+  modal.close(null);
+  await result;
+});
+
+test("a Shift-click leaves the selection outside the range alone", async () => {
+  const { modal, result } = openModal({ suggestions: fourTaggedRows() });
+
+  // All four start ticked. Untick the anchor, then clear ticks 0 to 2 with a
+  // range, which must not touch tick 3.
+  clickCheckbox(qa(".suggest-row__tick")[0]);
+  clickCheckbox(qa(".suggest-row__tick")[2], { shiftKey: true });
+  await Promise.resolve();
+
+  assert.deepEqual(ticksState(), [false, false, false, true]);
+  assert.equal(q(".suggest-count").textContent, "1 of 4 selected");
+  assert.equal(q("#suggest-apply-btn").textContent, "Apply 1 suggestion");
+
+  modal.close(null);
+  await result;
+});
+
+test("Ctrl and Cmd clicking a tick toggles only that row", async () => {
+  const { modal, result } = openModal({
+    suggestions: [
+      { row: 2, category: "Food" },
+      { row: 3, category: "Transport" },
+      { row: 4, category: "Gear" },
+    ],
+  });
+
+  clickCheckbox(qa(".suggest-row__tick")[0], { ctrlKey: true });
+  assert.deepEqual(ticksState(), [false, true, true]);
+  assert.equal(q(".suggest-count").textContent, "2 of 3 selected");
+
+  clickCheckbox(qa(".suggest-row__tick")[1], { metaKey: true });
+  assert.deepEqual(ticksState(), [false, false, true]);
+  assert.equal(q(".suggest-count").textContent, "1 of 3 selected");
+  assert.equal(q("#suggest-apply-btn").textContent, "Apply 1 suggestion");
+
+  modal.close(null);
+  await result;
+});
+
+test("Select all and Clear all reset the range anchor", async () => {
+  const { modal, result } = openModal({ suggestions: fourTaggedRows() });
+
+  q(".suggest-toggle").click();
+  clickCheckbox(qa(".suggest-row__tick")[0]);
+
+  // Select all must drop the anchor set on tick 0, so the Shift+click below is
+  // an ordinary click on tick 3.
+  q(".suggest-toggle").click();
+  clickCheckbox(qa(".suggest-row__tick")[3], { shiftKey: true });
+  assert.deepEqual(ticksState(), [true, true, true, false]);
+  assert.equal(q(".suggest-count").textContent, "3 of 4 selected");
+
+  // Clear all (the label flips because 3 of 4 are ticked) resets it again.
+  q(".suggest-toggle").click();
+  clickCheckbox(qa(".suggest-row__tick")[2], { shiftKey: true });
+  assert.deepEqual(ticksState(), [true, true, false, true]);
+  assert.equal(q(".suggest-count").textContent, "3 of 4 selected");
+
+  modal.close(null);
+  await result;
+});
+
+test("the range anchor still works after refreshRow replaces a row", async () => {
+  const { modal, result } = openModal({ suggestions: fourTaggedRows() });
+
+  clickCheckbox(qa(".suggest-row__tick")[0]);
+  assert.deepEqual(ticksState(), [false, true, true, true]);
+
+  // Replace the anchor's own row in place: the anchor is an index, not a node.
+  modal.refreshRow(0);
+  assert.deepEqual(ticksState(), [false, true, true, true]);
+
+  clickCheckbox(qa(".suggest-row__tick")[2], { shiftKey: true });
+  await Promise.resolve();
+
+  assert.deepEqual(ticksState(), [false, false, false, true]);
+  assert.equal(q(".suggest-count").textContent, "1 of 4 selected");
 
   modal.close(null);
   await result;

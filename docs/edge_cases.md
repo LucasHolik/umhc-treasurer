@@ -1117,3 +1117,96 @@ constructor, for example after a future layout change.
 runs in the constructor, so the search listeners on the new inputs are missing.
 Pre-existing; `render()` is only called from the constructor in the app today.
 Low.
+
+### E-094: A disabled AI review tick sits inside a range
+
+**Situation.** A review row has no tag, so its tick is disabled, and a
+Shift+click spans it.
+
+**Expected.** The disabled row is skipped, stays unticked and disabled, and a
+Shift+click directly on it does nothing.
+
+**Status.** Handled (`tests/features/transactions/transactions.suggestions-modal.test.js`).
+Tests: "a disabled tick inside a range is skipped and cannot be Shift-clicked",
+"Shift-click selects the inclusive range of enabled ticks".
+
+### E-095: Select all or Clear all is used between range clicks
+
+**Situation.** The editor Shift-clicks a range, then presses Select all or Clear
+all in the review footer, then Shift-clicks again.
+
+**Expected.** The next Shift+click behaves like a plain click because the anchor
+was cleared with the whole selection.
+
+**Status.** Handled (`tests/features/transactions/transactions.suggestions-modal.test.js`).
+Test: "Select all and Clear all reset the range anchor".
+
+### E-096: The Tags, Add Trip filter is re-rendered, or Select All Visible is used
+
+**Situation.** A Shift+click range updates the type filter, which re-renders the
+list, or the user presses Select All Visible and later Shift-clicks.
+
+**Expected.** The anchor survives the list re-render, and Select All Visible is
+excluded from ranges and resets the anchor.
+
+**Status.** Handled (`tests/features/tags/tags.add-trip.test.js`). Tests: "a
+Shift-click after the filter list is re-rendered still uses the same anchor",
+"Select All Visible is excluded from a range and resets the anchor", "Shift-click
+applies the inclusive type range including (No Type) and updates the table
+once".
+
+### E-097: A tag or type name is an empty string
+
+**Situation.** The sheet contains a blank Type or tag name, and the user
+Shift-clicks over it.
+
+**Expected.** Treat a blank name as a normal entry, or reject it in the data.
+
+**Status.** Not handled. The range binder reserves empty `data-select-id` for a
+Select All box, so a blank Type is never part of a range. There is no blank-name
+validation in `TagsAddTrip`. Low, because the sheet is edited by hand and a
+blank tag is already unusable elsewhere.
+
+### E-098: A Type is literally named `__NO_TYPE__`
+
+**Situation.** A sheet Type has the same text as the internal "(No Type)"
+sentinel.
+
+**Expected.** The two controls stay separate.
+
+**Status.** Not handled. Both checkboxes carry the same `data-select-id`, so a
+range treats them as one and a click updates both. Pre-existing sentinel pattern
+(the ledger uses `__NO_TAG__` the same way). Low; it needs a deliberate sheet
+value.
+
+### E-099: A touch device has no Ctrl, Cmd or Shift key
+
+**Situation.** The app is used on a phone or tablet.
+
+**Expected.** A tap still toggles one checkbox; range selection is not available
+because there is no modifier key.
+
+**Status.** By design. The same binder is attached, but a tap has no modifier,
+so it behaves like a plain click. No test covers touch modifiers because there
+are none.
+
+### E-100: Ctrl+click on macOS opens a context menu
+
+**Situation.** A macOS user holds Ctrl instead of Cmd and clicks a checkbox.
+
+**Expected.** Cmd+click is the additive modifier on macOS; Ctrl+click may be
+handled by the operating system as a secondary click.
+
+**Status.** By design and not testable in happy-dom. The binder accepts both
+`ctrlKey` and `metaKey`, so Cmd+click and Windows/Linux Ctrl+click work. The
+README names Ctrl/Cmd.
+
+### E-101: A standalone toggle is not part of a group
+
+**Situation.** The user Shift-clicks accessibility mode or "Show new
+transactions only".
+
+**Expected.** The toggle changes once, as before; there is no range.
+
+**Status.** By design (D-023). These controls opt out by not carrying
+`data-select-id`.

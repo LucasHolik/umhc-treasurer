@@ -214,18 +214,20 @@ and the AI tag-suggestion review dialog.
   - Put `data-select-id` on the "(No Type)" checkbox and each type checkbox in
     `#type-filter-list`. Leave "Select All Visible" without it.
   - Bind one `bindCheckboxRange` to `#type-filter-list`, lazily and once, and
-    destroy it in `destroy()`.
+    destroy it in a new `destroy()` method; also destroy the table component
+    there, because the Tags parent already calls `destroy()` when it exists.
   - Add `handleTypeFilterRange(ids, checked)`: update `typeFilterSet` for the
     whole range, call `renderFilters()` once, then
     `tableComponent.update(getFilteredData())` once.
 - `src/features/transactions/transactions.suggestions-modal.js`:
   - Put `data-select-id: String(index)` on each `.suggest-row__tick`.
-  - Bind one `bindCheckboxRange` to `this.listContainer` when the dialog opens,
-    and destroy it in `close()`.
+  - Bind one `bindCheckboxRange` to `this.listContainer` at the end of
+    `render()`, and destroy it in `close()`.
   - Add `handleReviewRange(ids, checked)`: for each index that has a tag, add
     or remove it from `this.selected`; skip rows without a tag; then
-    `syncTicks()` and `updateFooter()` once. Do not change the Select All/Clear
-    all button or the Apply button contract.
+    `syncTicks()` and `updateFooter()` once. Reset the anchor when the
+    Select All/Clear all button is used. Do not change that button's label or
+    the Apply button contract.
 
 **Tests.**
 
@@ -248,4 +250,4 @@ and the AI tag-suggestion review dialog.
 
 **Existing tests affected.** None.
 
-**Status.** todo.
+**Status.** done.
