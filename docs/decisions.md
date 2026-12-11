@@ -676,7 +676,7 @@ timeout, and concurrency that cancels superseded pull-request runs but never a
 deployment. The `sync` job keeps the existing force-push and
 `secrets.DESTINATION_TOKEN`, runs only after `verify`, and only for
 `push` events from `LucasHolik/umhc-treasurer`. Branch protection on `main`
-requires the `verify` check; it is enabled after the workflow lands, with
+requires the `Verify` check; it is enabled after the workflow lands, with
 administrators still able to bypass in an emergency.
 
 **Reason.** Pull requests are checked before they merge, and the deployment
@@ -686,6 +686,13 @@ Ubuntu job free and fast (the suite takes about 1.4 s), and local runs on macOS
 and Windows continue to cover the other platforms as D-008 says. A Windows or
 macOS matrix would add wall-clock time without testing anything the suite does
 differently.
+
+**Applied.** Branch protection was enabled on `main` on 2026-12-11 through the
+GitHub API: the required status check is `Verify` (GitHub Actions), `strict` is
+false so a branch does not have to be up to date before merging, force pushes
+and branch deletions are disabled, no review is required, and administrators
+can still bypass in an emergency (`enforce_admins` false). Non-admin merges are
+blocked until `Verify` passes.
 
 **Decided by.** User, 2026-12-11.
 

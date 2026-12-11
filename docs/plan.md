@@ -99,10 +99,14 @@ part's documentation update.
 
 ### Phase-level steps (overseer, after both parts are approved)
 
-- Update `AGENTS.md` section 3 and section 10: a test workflow now exists,
-  `[skip ci]` must not be used, and the CI commands are documented.
-- Update `ARCHITECTURE.md` (tests and deployment), `README.md` (development
-  commands) and `user-scripts/` if a command changed.
-- Enable branch protection on `main` requiring the `verify` check (approved by
-  the user, D-024), and record the exact protection in `docs/decisions.md`.
-- Push the branch, confirm the pull request run, then ask before merging.
+- Done: `AGENTS.md` section 3 and section 10 describe the workflow, the
+  `Verify` job, the mirror gate and the end of `[skip ci]`.
+- Done: `ARCHITECTURE.md` (tests and deployment) and `README.md` (development
+  commands) are updated. `user-scripts/` needed no change because the npm
+  scripts it calls are unchanged.
+- Done: branch protection on `main` requires the `Verify` check, with `strict`
+  false and administrators able to bypass; the exact settings are recorded in
+  D-024.
+- Done: pull request #25 is open. Its `Verify` check passed in 14 seconds and
+  the `sync` job was skipped for the pull request, as designed. Awaiting the
+  user's permission to merge.
