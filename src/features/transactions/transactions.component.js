@@ -1478,6 +1478,8 @@ class TransactionsComponent {
         this.handleFilterChange(type, tag, checked),
       onFilterSelectAll: (type, tags, checked) =>
         this.handleFilterSelectAll(type, tags, checked),
+      onFilterRange: (type, ids, checked) =>
+        this.handleFilterRange(type, ids, checked),
       onSearchChange: (type, term) => this.handleSearchChange(type, term),
     });
 
@@ -1848,6 +1850,24 @@ class TransactionsComponent {
       type === "Category" ? this.selectedCategories : this.selectedTrips;
     if (checked) set.add(tag);
     else set.delete(tag);
+    this.handleTagsChange();
+    this.applyFilters();
+  }
+
+  /**
+   * Applies a Shift+click range from a ledger filter list. The selected tag set
+   * is updated directly, then the lists and the ledger are refreshed once.
+   * @param {string} type
+   * @param {string[]} ids
+   * @param {boolean} checked
+   */
+  handleFilterRange(type, ids, checked) {
+    const set =
+      type === "Category" ? this.selectedCategories : this.selectedTrips;
+    ids.forEach((id) => {
+      if (checked) set.add(id);
+      else set.delete(id);
+    });
     this.handleTagsChange();
     this.applyFilters();
   }

@@ -480,3 +480,47 @@ test("mobile: Shift-click still works after the display is rebuilt", () => {
     "2 selected",
   );
 });
+
+test("filter lists: Shift-click applies the visible Category range once and keeps selections outside it", (t) => {
+  const { root, component } = mountTransactions({ isMobile: false });
+
+  store.setState("tags", {
+    "Trip/Event": ["Winter Trip", "Summer Trip"],
+    Category: ["Food", "Fuel", "Transport"],
+    Type: [],
+    TripTypeMap: {},
+    TripStatusMap: {
+      "Winter Trip": "Active",
+      "Summer Trip": "Active",
+    },
+  });
+
+  const categoryBox = (selectId) =>
+    root.querySelector(
+      `#category-selector-container input[data-select-id="${selectId}"]`,
+    );
+
+  // Start with a selection outside the range.
+  component.handleFilterChange("Category", "Transport", true);
+  assert.ok(component.selectedCategories.has("Transport"));
+
+  // The anchor click is a normal filter click; the range action comes next.
+  clickCheckbox(categoryBox("Food"));
+  const applyFilters = t.mock.method(component, "applyFilters");
+
+  const shiftEvent = clickCheckbox(categoryBox("Fuel"), { shiftKey: true });
+
+  assert.equal(shiftEvent.defaultPrevented, true);
+  assert.deepEqual([...component.selectedCategories].sort(), [
+    "Food",
+    "Fuel",
+    "Transport",
+  ]);
+  assert.equal(component.selectedTrips.size, 0);
+  assert.equal(applyFilters.mock.callCount(), 1);
+
+  // The ledger is filtered once, to the only row in the range.
+  const rows = root.querySelectorAll("#transactions-table-container tbody tr");
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].textContent, /TRAINLINE/);
+});

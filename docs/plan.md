@@ -149,13 +149,17 @@ expansion list.
   - Bind one `bindCheckboxRange` per selector container, lazily and once each;
     keep them in a map and destroy them in `destroy()`.
   - Add an `onFilterRange(type, ids, checked)` callback.
+- `src/features/analysis/analysis.logic.js`:
+  - Add a pure `getTripsForTypes(visibleTrips, tripTypeMap, types)` that returns
+    the visible trips whose type is one of `types`. Export it for callers and
+    tests.
 - `src/features/analysis/analysis.component.js`:
   - Add `handleTagFilterRange(type, ids, checked)`: for Category and Trip/Event
-    mutate `selectedCategories` or `selectedTrips`; for Type use the same
-    visible-trip fan-out as `handleTypeChange` for every id in the range, in one
-    pass. Then call `onFilterChange`/the existing refresh path once so the lists
-    and charts update once.
-  - Keep `handleTypeChange` for a single click.
+    mutate `selectedCategories` or `selectedTrips`; for Type use
+    `getTripsForTypes` once for the whole range, then add or remove every trip.
+    Call `generateChart()` and `updateTagSelectors()` once, not once per box.
+  - Refactor `handleTypeChange` to use `getTripsForTypes` for one type, so the
+    single and range paths cannot drift.
 - `src/features/analysis/analysis.controls.js`:
   - Put `data-select-id` on each input in `#trip-type-expansion-list`.
   - Bind one `bindCheckboxRange` to that list, lazily and once, and destroy it.
@@ -177,7 +181,9 @@ expansion list.
   component test): the same range behaviour for Category and Trip/Event, and
   for the derived Type list, where a range checks or unchecks every trip in
   every type in the range. The "indeterminate" state is recomputed after the
-  range.
+  range. Test `getTripsForTypes` directly in
+  `tests/features/analysis/analysis.logic.test.js` for a single type, several
+  types, a type with no trips and unknown types.
 - New `tests/features/analysis/analysis.controls.test.js` (or extend the
   component test): Shift-click in the trip-type expansion list expands or
   collapses the range and calls `generateChart()` once.
@@ -193,7 +199,7 @@ expansion list.
 
 **Existing tests affected.** None.
 
-**Status.** todo.
+**Status.** done.
 
 ### Part 3: Tags, Add Trip filter and AI review ticks
 

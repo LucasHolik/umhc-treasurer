@@ -1052,3 +1052,68 @@ Shift-clicks a checkbox.
 **Status.** Not handled for the mobile bar and for the mobile binder on leaving
 selection mode. `SortableTable.clearSelection()` resets its own anchor, but the
 mobile binder is separate. Low.
+
+### E-089: A search filters the visible tag list
+
+**Situation.** The user types into a Category, Trip or Type search, then
+Shift-clicks from one visible tag to another.
+
+**Expected.** The range covers only the visible tags, in their current order.
+
+**Status.** Handled (`tests/features/transactions/transactions.filters.test.js`
+and `tests/features/analysis/analysis.filters.test.js`). Tests: "a
+search-filtered list ranges over the visible tags only", "Shift+click reports
+the inclusive Category range in DOM order".
+
+### E-090: Select All sits inside a filter list
+
+**Situation.** A Shift+click spans the Select All checkbox in a ledger or
+analysis filter list.
+
+**Expected.** Select All is skipped and resets the anchor; it is never checked
+or unchecked as part of the range.
+
+**Status.** Handled (`tests/features/transactions/transactions.filters.test.js`
+and `tests/features/analysis/analysis.filters.test.js`). Tests: "Select All is
+excluded from ranges and resets the anchor", "only the tag and (No Tag)
+checkboxes opt into range selection".
+
+### E-091: A Type range meets the trip-status scope
+
+**Situation.** The analysis Type range includes a type whose trips are hidden by
+the current trip-status filter, or a type with no trips, or a name that is not
+in `TripTypeMap`.
+
+**Expected.** Only visible trips are added or removed, matching a single Type
+click; unknown types and empty types do nothing.
+
+**Status.** Handled (`tests/features/analysis/analysis.component.test.js` and
+`tests/features/analysis/analysis.logic.test.js`). Tests: "Shift-click in the
+Type filter list selects every visible trip of every type in the range",
+"getTripsForTypes ignores unknown types and types with no trips",
+"getTripsForTypes returns an array when the map is missing".
+
+### E-092: A filter list is re-rendered between clicks
+
+**Situation.** The filter list contents are replaced after each single click or
+range, and the user Shift-clicks again.
+
+**Expected.** The anchor survives the replacement because it is an id, not a
+DOM node.
+
+**Status.** Handled (`tests/features/transactions/transactions.filters.test.js`
+and `tests/features/analysis/analysis.controls.test.js`). Tests: "the binder
+survives re-rendering the list contents", "destroy() removes the range
+listeners".
+
+### E-093: A second `AnalysisFilters.render()` drops the search listeners
+
+**Situation.** `AnalysisFilters.render()` is called a second time after the
+constructor, for example after a future layout change.
+
+**Expected.** Search inputs and range binders keep working.
+
+**Status.** Not handled. The range binders are rebuilt, but `bindEvents()` only
+runs in the constructor, so the search listeners on the new inputs are missing.
+Pre-existing; `render()` is only called from the constructor in the app today.
+Low.
