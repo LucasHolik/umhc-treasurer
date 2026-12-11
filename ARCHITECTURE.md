@@ -71,15 +71,26 @@ Pure helpers sit beside the components: `transactions.logic.js` (`filterData`,
 `sortData`, `buildTagSelectorOptions`), `transactions.suggestions.js` (row selection, the missing-tag display filter,
 batching, reconciliation, review-row assembly, pending merge) and `tags.logic.js` (virtual
 tag lists, stats, queue optimisation, `resolveSaveFailure`).
-`analysis.logic.js` (date ranges, filtering, aggregation, CSV) imports the
-store, so it is not pure; see `AGENTS.md` section 10.2. The AI review dialog is
+`analysis.logic.js` (date ranges, filtering including `getTripsForTypes`,
+aggregation, CSV) imports the store, so it is not pure; see `AGENTS.md`
+section 10.2. The AI review dialog is
 its own module, `transactions.suggestions-modal.js`.
 
 ### Shared UI
 
 [`src/shared/`](src/shared/) holds the reusable pieces: `SortableTable`,
 `ModalComponent`, `TagSelector` (with `show`, `toggle`, `close`, outside-click/tap dismissal, optional past-tags toggle and close callback),
-`LoaderComponent`, `MobileDataCard`, `MobileDisclosure` and `withSearchInputAttributes`.
+`LoaderComponent`, `MobileDataCard`, `MobileDisclosure`, `withSearchInputAttributes`
+and `bindCheckboxRange`. The last one adds Shift+click range selection to one
+group of checkboxes: boxes opt in with `data-select-id`, the current DOM order
+is the range order, the anchor survives a re-render, and the callback receives
+the enabled ids between the anchor and the click plus the state to apply
+(D-023). `SortableTable` uses it for row selection, normalises selection ids to
+strings and exposes `getSelectedRows()`, `clearSelection()` and
+`onSelectionChange(selectedIds)`. The transaction and analysis filter lists,
+the Tags, Add Trip type filter and the AI review ticks bind the same helper.
+Standalone toggles such as accessibility mode and "Show new transactions only"
+are not groups and keep their normal click.
 There is no component framework; these are plain classes and functions.
 
 ### Backend
@@ -160,10 +171,12 @@ covers utils, financial logic, transactions, tags, trip status, state, DOM,
 Excel parsing, API helpers, analysis, the test helpers themselves, the Login
 component, the Transactions component, AI suggestion logic and review dialog,
 `TagSelector`,
-and the backend router, roles, auth, sanitisation, locking, tag batches, splits,
-opening balance and the AI suggestion action. `tests/setup.js` registers a browser-like
-environment with happy-dom, so browser modules import cleanly; the backend
-harness loads the `.gs` files into a Node `vm`.
+the checkbox range binder, sortable table selection, the transaction and
+analysis filter lists, analysis controls, and the backend router, roles, auth,
+sanitisation, locking, tag batches, splits, opening balance and the AI
+suggestion action. `tests/setup.js` registers a browser-like environment with
+happy-dom, so browser modules import cleanly; the backend harness loads the
+`.gs` files into a Node `vm`.
 
 Run it with `npm install` once and then `npm test` (Node 22.6 or later);
 `npm run test:watch` re-runs on change. The tests need no browser and no

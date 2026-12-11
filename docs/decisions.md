@@ -589,3 +589,53 @@ existing tag while letting the user correct AI proposals and finish tagging all
 selected rows in one pass. Confirmed by the user on 2026-11-17.
 
 **Decided by.** User, 2026-11-17. Amends D-021.
+
+### D-023: Shift and Ctrl/Cmd click selection semantics
+
+**Question.** How should modifier clicks behave across every group of
+checkboxes, and where should that behaviour live?
+
+**Context.** All checkbox groups in the app currently toggle one box on a plain
+click and keep the other selections. Some groups re-render their list after a
+change, some update in place, some have a Select All box, and the AI review
+dialog has disabled ticks. No group handles modifier keys. The user asked for
+the normal behaviour of other apps and websites: Ctrl/Cmd+click selects
+multiple, and Shift+click selects everything between the initial click and the
+Shift click.
+
+**Options.**
+
+1. **One shared DOM binder per group, using the desktop file-manager model.**
+   Plain and Ctrl/Cmd clicks keep the existing toggle and move the anchor.
+   Shift+click applies the clicked box's new checked state to every enabled box
+   from the anchor to the click, leaves selection outside the range alone, and
+   does not move the anchor. The binder reads the current DOM order and skips
+   disabled boxes. Groups opt in with `data-select-id`.
+2. **Gmail model.** Shift+click always checks the range, never unchecks it.
+   Simpler to describe, but a Shift click on an already selected box cannot
+   remove a range, and it ignores the clicked box's state.
+3. **Repeat the logic in each component.** No shared helper, but the anchor,
+   modifier, disabled and ordering rules would drift between groups.
+4. **Make a plain click select only that box.** This is what a file manager does
+   for rows, but every current checkbox group is additive and existing bulk
+   tagging and filtering depend on that. It would be a breaking behaviour change
+   and would require changing existing tests.
+
+**Choice.** Option 1, as a single deep module,
+`bindCheckboxRange(container, { onRange })` in `src/shared/checkbox-range.js`.
+Plain click stays additive, so Ctrl/Cmd already selects multiple without
+clearing; the binder records the anchor. Shift+click applies the clicked state
+to the range, so it can select or deselect. Selection outside the range is kept.
+The anchor is a string id, not a DOM node, so it survives a re-render or sort. A
+Select All checkbox has no `data-select-id`, is never part of a range, and
+resets the anchor. Standalone toggles such as accessibility mode and "Show new
+transactions only" are out of scope because a range has no meaning for them.
+
+**Reason.** It matches the behaviour users know from desktop lists, supports
+both selecting and deselecting a range, and does not change the existing
+additive click that bulk tagging and filtering rely on. Keeping the rules in one
+module means every group gets the same anchor, ordering and disabled handling,
+and no group needs its own copy. The module binds to each list rather than to
+`document`, so it does not add a new global event.
+
+**Decided by.** Overseer, 2026-12-11, within the feature the user requested.

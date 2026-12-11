@@ -300,6 +300,8 @@ class AnalysisComponent {
           onGroupChange: (type, val) => this.handleGroupChange(type, val),
           onTripTypeExpansionToggle: (type, isExpanded) =>
             this.handleTripTypeExpansionToggle(type, isExpanded),
+          onTripTypeExpansionRange: (types, checked) =>
+            this.handleTripTypeExpansionRange(types, checked),
           onPresetClick: (preset) => this.applyPreset(preset),
         },
         {
@@ -349,6 +351,9 @@ class AnalysisComponent {
           },
           onTypeChange: (typeTag, isChecked) => {
             this.handleTypeChange(typeTag, isChecked);
+          },
+          onFilterRange: (type, ids, checked) => {
+            this.handleTagFilterRange(type, ids, checked);
           },
         },
         {
@@ -480,32 +485,68 @@ class AnalysisComponent {
   }
 
   handleTypeChange(typeTag, isChecked) {
-    // Find associated Trips and update Trip Selection
+    this.updateTripsForTypes([typeTag], isChecked);
+  }
+
+  /**
+   * Adds or removes every visible trip whose type is one of `types`.
+   * @param {string[]|Set<string>} types
+   * @param {boolean} checked
+   */
+  updateTripsForTypes(types, checked) {
     const tags = store.getState("tags") || {};
-    const tripTypeMap = tags.TripTypeMap || {};
-    const tripStatusMap = tags.TripStatusMap || {};
-    const allTrips = tags["Trip/Event"] || [];
 
     // Filter Trips based on Scope (same logic as updateTagSelectors)
     const visibleTrips = this.analysisLogic.getVisibleTrips(
-      allTrips,
-      tripStatusMap,
+      tags["Trip/Event"] || [],
+      tags.TripStatusMap || {},
       this.state.tripStatusFilter,
     );
 
-    const tripsToUpdate = visibleTrips.filter(
-      (trip) => tripTypeMap[trip] === typeTag,
+    const tripsToUpdate = this.analysisLogic.getTripsForTypes(
+      visibleTrips,
+      tags.TripTypeMap || {},
+      types,
     );
 
-    tripsToUpdate.forEach((trip) => {
-      if (isChecked) {
-        this.state.selectedTrips.add(trip);
-      } else {
-        this.state.selectedTrips.delete(trip);
-      }
-    });
+    this.applyToSet(this.state.selectedTrips, tripsToUpdate, checked);
+  }
 
-    // Update UI is handled by onFilterChange callback
+  /**
+   * Adds or removes every id in `ids` from a selection Set.
+   * @param {Set<string>} set
+   * @param {string[]} ids
+   * @param {boolean} checked
+   */
+  applyToSet(set, ids, checked) {
+    ids.forEach((id) => {
+      if (checked) set.add(id);
+      else set.delete(id);
+    });
+  }
+
+  /**
+   * Applies a Shift+click range from an analysis filter list. Category and
+   * Trip/Event ranges mutate their own Set; a Type range fans out once to
+   * every visible trip of every type in the range. The chart and the lists are
+   * refreshed once, not once per checkbox.
+   * @param {string} type
+   * @param {string[]} ids
+   * @param {boolean} checked
+   */
+  handleTagFilterRange(type, ids, checked) {
+    if (type === "Category") {
+      this.applyToSet(this.state.selectedCategories, ids, checked);
+    } else if (type === "Trip/Event") {
+      this.applyToSet(this.state.selectedTrips, ids, checked);
+    } else if (type === "Type") {
+      this.updateTripsForTypes(ids, checked);
+    } else {
+      return;
+    }
+
+    this.generateChart();
+    this.updateTagSelectors();
   }
 
   updateControls() {
@@ -628,6 +669,23 @@ class AnalysisComponent {
   handleTripTypeExpansionToggle(type, isExpanded) {
     if (isExpanded) this.state.expandedTripTypes.add(type);
     else this.state.expandedTripTypes.delete(type);
+    this.generateChart();
+  }
+
+  /**
+   * Applies a Shift+click range from the trip-type expansion list. The whole
+   * range is updated, the list is re-rendered from state and the chart is
+   * generated once.
+   * @param {string[]} types
+   * @param {boolean} checked
+   */
+  handleTripTypeExpansionRange(types, checked) {
+    types.forEach((type) => {
+      if (checked) this.state.expandedTripTypes.add(type);
+      else this.state.expandedTripTypes.delete(type);
+    });
+
+    this.updateControls();
     this.generateChart();
   }
 

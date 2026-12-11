@@ -8,6 +8,7 @@ import { cleanup, el, replace } from "../../core/dom.js";
 import store from "../../core/state.js";
 import { formatCurrency, formatDateForInput } from "../../core/utils.js";
 import ModalComponent from "../../shared/modal.component.js";
+import { bindCheckboxRange } from "../../shared/checkbox-range.js";
 import TagSelector from "../../shared/tag-selector.component.js";
 import { buildTagSelectorOptions } from "./transactions.logic.js";
 import { rowAmount } from "./transactions.suggestions.js";
@@ -59,6 +60,7 @@ export default class TransactionsSuggestionsModal {
     this.handleKeydown = null;
     this.tagSelector = null;
     this.listContainer = null;
+    this.reviewRangeBinder = null;
     this.countLabel = null;
     this.toggleButton = null;
     this.applyButton = null;
@@ -245,6 +247,15 @@ export default class TransactionsSuggestionsModal {
     document.addEventListener("keydown", this.handleKeydown);
 
     this.updateFooter();
+
+    // Clicks come from the tick inputs as they are rendered, so one binder on
+    // the list container covers rows replaced later by refreshRow().
+    if (this.reviewRangeBinder) {
+      this.reviewRangeBinder.destroy();
+    }
+    this.reviewRangeBinder = bindCheckboxRange(this.listContainer, {
+      onRange: (ids, checked) => this.handleReviewRange(ids, checked),
+    });
   }
 
   /**
@@ -352,6 +363,7 @@ export default class TransactionsSuggestionsModal {
     const tick = el("input", {
       type: "checkbox",
       className: "suggest-row__tick",
+      dataset: { selectId: String(index) },
       checked: enabled && this.selected.has(index),
       disabled: !enabled,
       title: enabled
@@ -617,6 +629,24 @@ export default class TransactionsSuggestionsModal {
     this.updateFooter();
   }
 
+  /**
+   * Applies a Shift+click range to the review ticks. Only rows that already
+   * have a tag can be ticked; rows without one are skipped and stay disabled.
+   * The whole range refreshes the ticks and the footer once.
+   * @param {string[]} ids - the row indexes in the range, as strings
+   * @param {boolean} checked
+   */
+  handleReviewRange(ids, checked) {
+    ids.forEach((id) => {
+      const index = Number(id);
+      if (!hasAnyTag(this.suggestions[index])) return;
+      if (checked) this.selected.add(index);
+      else this.selected.delete(index);
+    });
+    this.syncTicks();
+    this.updateFooter();
+  }
+
   /** Selects every selectable row, or clears them all when all are ticked. */
   toggleAll() {
     const selectable = this.getSelectableIndices();
@@ -627,6 +657,9 @@ export default class TransactionsSuggestionsModal {
     } else {
       this.selected = new Set(selectable);
     }
+    // The button sits outside the tick list, so the binder never sees its
+    // click; reset the anchor explicitly so the next Shift+click is a plain one.
+    if (this.reviewRangeBinder) this.reviewRangeBinder.resetAnchor();
     this.syncTicks();
     this.updateFooter();
   }
@@ -679,6 +712,11 @@ export default class TransactionsSuggestionsModal {
    * @param {*} [result] the ticked proposals, or null when cancelled
    */
   close(result = null) {
+    if (this.reviewRangeBinder) {
+      this.reviewRangeBinder.destroy();
+      this.reviewRangeBinder = null;
+    }
+
     if (this.tagSelector) {
       this.tagSelector.destroy();
       this.tagSelector = null;

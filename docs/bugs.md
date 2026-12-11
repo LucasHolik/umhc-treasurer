@@ -350,3 +350,34 @@ any error alert and the entered passkey value, and `handleLogin()` and
 `#api-key:disabled` and explicit `#id:disabled` / `:hover:not(:disabled)` rules
 so ID specificity does not override `shared.css`. Regression tests:
 `tests/features/login/login.component.test.js`.
+
+### B-014: Shift+click leaves the clicked transaction checkbox unchecked
+
+**Description.** In the transactions section, clicking one row checkbox and
+Shift-clicking another selected every box from the anchor up to the box before
+the clicked one, but left the clicked box unchecked. The shared range binder
+had called `preventDefault()` on the Shift+click and re-applied the clicked
+box's state in `queueMicrotask`; a real browser restored the previous checked
+state after that callback, so the clicked box disagreed with the selection.
+
+**Steps to reproduce.** Open Transactions, enter Bulk Tagging Mode, tick the
+first row checkbox, then Shift-click the third. The first and second rows are
+selected; the third is not.
+
+**Severity.** Medium. The requested gesture did not work and the clicked row
+was silently left out; no data was changed and no money was at risk.
+
+**Where.** `src/shared/checkbox-range.js`, the Shift+click branch;
+`src/shared/sortable-table.component.js`, `handleRowSelect`.
+
+**Status.** Fixed. The binder no longer cancels the native click or uses a
+microtask. It reads the state the native toggle produced, applies the range,
+and lets the box's own click/change handlers run afterwards.
+`SortableTable.handleRowSelect` ignores the duplicate report when the range
+already put the row in the requested state, so `onSelectionChange` still fires
+once per range. Regression tests: "a Shift+click does not cancel the native
+click and leaves the clicked box checked", "the clicked box is checked
+immediately after a Shift+click" and "clicking the first box then Shift+clicking
+the third selects all three and checks the third"
+(`tests/shared/checkbox-range.test.js`). The two Part 1 tests written for the
+cancelled-click approach were replaced; no pre-phase test changed.

@@ -466,3 +466,78 @@ test("getPresetState returns presets and fresh defaults", () => {
     "each call must return fresh Set instances",
   );
 });
+
+test("getTripsForTypes returns the trips of one type", () => {
+  const trips = ["Alps", "Chamonix", "Snowdon"];
+  const map = {
+    Alps: "Expedition",
+    Chamonix: "Expedition",
+    Snowdon: "Training",
+  };
+
+  assert.deepEqual(analysis.getTripsForTypes(trips, map, ["Expedition"]), [
+    "Alps",
+    "Chamonix",
+  ]);
+  assert.deepEqual(analysis.getTripsForTypes(trips, map, "Expedition"), [
+    "Alps",
+    "Chamonix",
+  ]);
+});
+
+test("getTripsForTypes returns several types in the visible order", () => {
+  const trips = ["Snowdon", "Alps", "Chamonix"];
+  const map = {
+    Alps: "Expedition",
+    Chamonix: "Expedition",
+    Snowdon: "Training",
+  };
+
+  assert.deepEqual(
+    analysis.getTripsForTypes(trips, map, ["Training", "Expedition"]),
+    ["Snowdon", "Alps", "Chamonix"],
+  );
+  assert.deepEqual(
+    analysis.getTripsForTypes(trips, map, new Set(["Training", "Expedition"])),
+    ["Snowdon", "Alps", "Chamonix"],
+  );
+});
+
+test("getTripsForTypes ignores unknown types and types with no trips", () => {
+  const trips = ["Alps", "Snowdon"];
+  const map = { Alps: "Expedition", Snowdon: "Training" };
+
+  assert.deepEqual(analysis.getTripsForTypes(trips, map, ["Unknown"]), []);
+  assert.deepEqual(analysis.getTripsForTypes(trips, map, ["Empty Type"]), []);
+  assert.deepEqual(
+    analysis.getTripsForTypes(trips, map, ["Unknown", "Expedition"]),
+    ["Alps"],
+  );
+});
+
+test("getTripsForTypes returns an array when the map is missing", () => {
+  const trips = ["Alps", "Snowdon"];
+
+  for (const map of [undefined, null]) {
+    const result = analysis.getTripsForTypes(trips, map, ["Expedition"]);
+    assert.ok(Array.isArray(result));
+    assert.deepEqual(result, []);
+  }
+});
+
+test("getTripsForTypes returns an array for empty or missing input", () => {
+  assert.deepEqual(
+    analysis.getTripsForTypes([], { Alps: "Expedition" }, ["Expedition"]),
+    [],
+  );
+  assert.deepEqual(
+    analysis.getTripsForTypes(undefined, { Alps: "Expedition" }, [
+      "Expedition",
+    ]),
+    [],
+  );
+  assert.deepEqual(
+    analysis.getTripsForTypes(["Alps"], { Alps: "Expedition" }, undefined),
+    [],
+  );
+});

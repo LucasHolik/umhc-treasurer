@@ -953,3 +953,264 @@ detached login control references.
 **Status.** Handled in `LoginComponent.syncStatusAndControls()`,
 `handleLogin()`, and `renderSetup()`. Tested in
 `tests/features/login/login.component.test.js`.
+
+## Checkbox range selection
+
+### E-081: Shift+click after the list has been sorted
+
+**Situation.** The user clicks a row checkbox, sorts the table, then
+Shift-clicks another row checkbox.
+
+**Expected.** The range follows the current visible order, not the order at the
+first click.
+
+**Status.** Handled (`tests/shared/checkbox-range.test.js` and
+`tests/shared/sortable-table.component.test.js`). Tests: "Shift+click calls
+onRange with the inclusive range in DOM order", "Shift-click across sorted rows
+selects the visible range and fires onSelectionChange once".
+
+### E-082: The anchor row leaves the list before the Shift click
+
+**Situation.** The anchor row is filtered out, deleted by a reload, or becomes
+disabled before the user Shift-clicks.
+
+**Expected.** Treat the Shift click as a plain click, toggle only that box, and
+make it the new anchor, rather than ranging from a row that is no longer there.
+
+**Status.** Handled (`tests/shared/checkbox-range.test.js`). Test: "Shift+click
+without an anchor or with an anchor no longer in the DOM behaves like a plain
+click".
+
+### E-083: A disabled box sits inside or at the end of a range
+
+**Situation.** The AI review dialog has ticks that cannot be selected, and a
+Shift+click spans them.
+
+**Expected.** The range skips disabled boxes, and a disabled box cannot be the
+anchor or the Shift-click target.
+
+**Status.** Handled by the binder (`tests/shared/checkbox-range.test.js`). Test:
+"disabled boxes are omitted from a range and cannot be an anchor or a target".
+The review dialog itself is wired in Part 3.
+
+### E-084: The range reaches a Select All checkbox
+
+**Situation.** A group has a Select All box between or beside the row boxes and
+a Shift+click spans it.
+
+**Expected.** Select All is never part of a range; clicking it resets the
+anchor instead.
+
+**Status.** Handled (`tests/shared/checkbox-range.test.js`). Test: "a checkbox
+without data-select-id resets the anchor and is ignored". SortableTable's
+Select All also resets the anchor explicitly
+(`tests/shared/sortable-table.component.test.js`, "Select All selects every row,
+clears them and resets the anchor").
+
+### E-085: A Shift+click must not cancel the native checkbox toggle
+
+**Situation.** The binder applies the range to the clicked box and the boxes
+before it. If it cancelled the native click, a browser could restore the
+clicked box's previous checked state after the event, leaving it out of the
+range.
+
+**Expected.** The clicked box keeps the state its native toggle produced, and
+the range includes it.
+
+**Status.** Handled by leaving the native toggle alone and letting the box's
+own click/change handler run after the range (B-014). Tests: "a Shift+click
+does not cancel the native click and leaves the clicked box checked", "clicking
+the first box then Shift+clicking the third selects all three and checks the
+third" (`tests/shared/checkbox-range.test.js`).
+
+### E-086: A checkbox stops the click from propagating
+
+**Situation.** SortableTable and the mobile cards call `stopPropagation()` in
+their checkbox click handlers.
+
+**Expected.** Range selection still sees the click.
+
+**Status.** Handled by delegating in the capture phase
+(`tests/shared/checkbox-range.test.js` and the desktop selection test in
+`tests/features/transactions/transactions.component.test.js`).
+
+### E-087: A row or card is selected by clicking outside its checkbox
+
+**Situation.** The user selects a desktop row or mobile card by clicking the
+row or card, then Shift-clicks a checkbox.
+
+**Expected.** The last row or card click becomes the range anchor.
+
+**Status.** Not handled. The binder only observes checkbox clicks, so the range
+falls back to the last checkbox click or to a plain click. Low, because the
+requested gesture is clicking the checkboxes themselves.
+
+### E-088: Mobile Select All Visible, Clear, or leaving selection mode leaves a stale anchor
+
+**Situation.** The user selects a range, then presses Select All Visible or
+Clear in the mobile selection bar, or leaves selection mode, and later
+Shift-clicks a checkbox.
+
+**Expected.** The anchor is cleared so the next Shift+click is a plain click.
+
+**Status.** Not handled for the mobile bar and for the mobile binder on leaving
+selection mode. `SortableTable.clearSelection()` resets its own anchor, but the
+mobile binder is separate. Low.
+
+### E-089: A search filters the visible tag list
+
+**Situation.** The user types into a Category, Trip or Type search, then
+Shift-clicks from one visible tag to another.
+
+**Expected.** The range covers only the visible tags, in their current order.
+
+**Status.** Handled (`tests/features/transactions/transactions.filters.test.js`
+and `tests/features/analysis/analysis.filters.test.js`). Tests: "a
+search-filtered list ranges over the visible tags only", "Shift+click reports
+the inclusive Category range in DOM order".
+
+### E-090: Select All sits inside a filter list
+
+**Situation.** A Shift+click spans the Select All checkbox in a ledger or
+analysis filter list.
+
+**Expected.** Select All is skipped and resets the anchor; it is never checked
+or unchecked as part of the range.
+
+**Status.** Handled (`tests/features/transactions/transactions.filters.test.js`
+and `tests/features/analysis/analysis.filters.test.js`). Tests: "Select All is
+excluded from ranges and resets the anchor", "only the tag and (No Tag)
+checkboxes opt into range selection".
+
+### E-091: A Type range meets the trip-status scope
+
+**Situation.** The analysis Type range includes a type whose trips are hidden by
+the current trip-status filter, or a type with no trips, or a name that is not
+in `TripTypeMap`.
+
+**Expected.** Only visible trips are added or removed, matching a single Type
+click; unknown types and empty types do nothing.
+
+**Status.** Handled (`tests/features/analysis/analysis.component.test.js` and
+`tests/features/analysis/analysis.logic.test.js`). Tests: "Shift-click in the
+Type filter list selects every visible trip of every type in the range",
+"getTripsForTypes ignores unknown types and types with no trips",
+"getTripsForTypes returns an array when the map is missing".
+
+### E-092: A filter list is re-rendered between clicks
+
+**Situation.** The filter list contents are replaced after each single click or
+range, and the user Shift-clicks again.
+
+**Expected.** The anchor survives the replacement because it is an id, not a
+DOM node.
+
+**Status.** Handled (`tests/features/transactions/transactions.filters.test.js`
+and `tests/features/analysis/analysis.controls.test.js`). Tests: "the binder
+survives re-rendering the list contents", "destroy() removes the range
+listeners".
+
+### E-093: A second `AnalysisFilters.render()` drops the search listeners
+
+**Situation.** `AnalysisFilters.render()` is called a second time after the
+constructor, for example after a future layout change.
+
+**Expected.** Search inputs and range binders keep working.
+
+**Status.** Not handled. The range binders are rebuilt, but `bindEvents()` only
+runs in the constructor, so the search listeners on the new inputs are missing.
+Pre-existing; `render()` is only called from the constructor in the app today.
+Low.
+
+### E-094: A disabled AI review tick sits inside a range
+
+**Situation.** A review row has no tag, so its tick is disabled, and a
+Shift+click spans it.
+
+**Expected.** The disabled row is skipped, stays unticked and disabled, and a
+Shift+click directly on it does nothing.
+
+**Status.** Handled (`tests/features/transactions/transactions.suggestions-modal.test.js`).
+Tests: "a disabled tick inside a range is skipped and cannot be Shift-clicked",
+"Shift-click selects the inclusive range of enabled ticks".
+
+### E-095: Select all or Clear all is used between range clicks
+
+**Situation.** The editor Shift-clicks a range, then presses Select all or Clear
+all in the review footer, then Shift-clicks again.
+
+**Expected.** The next Shift+click behaves like a plain click because the anchor
+was cleared with the whole selection.
+
+**Status.** Handled (`tests/features/transactions/transactions.suggestions-modal.test.js`).
+Test: "Select all and Clear all reset the range anchor".
+
+### E-096: The Tags, Add Trip filter is re-rendered, or Select All Visible is used
+
+**Situation.** A Shift+click range updates the type filter, which re-renders the
+list, or the user presses Select All Visible and later Shift-clicks.
+
+**Expected.** The anchor survives the list re-render, and Select All Visible is
+excluded from ranges and resets the anchor.
+
+**Status.** Handled (`tests/features/tags/tags.add-trip.test.js`). Tests: "a
+Shift-click after the filter list is re-rendered still uses the same anchor",
+"Select All Visible is excluded from a range and resets the anchor", "Shift-click
+applies the inclusive type range including (No Type) and updates the table
+once".
+
+### E-097: A tag or type name is an empty string
+
+**Situation.** The sheet contains a blank Type or tag name, and the user
+Shift-clicks over it.
+
+**Expected.** Treat a blank name as a normal entry, or reject it in the data.
+
+**Status.** Not handled. The range binder reserves empty `data-select-id` for a
+Select All box, so a blank Type is never part of a range. There is no blank-name
+validation in `TagsAddTrip`. Low, because the sheet is edited by hand and a
+blank tag is already unusable elsewhere.
+
+### E-098: A Type is literally named `__NO_TYPE__`
+
+**Situation.** A sheet Type has the same text as the internal "(No Type)"
+sentinel.
+
+**Expected.** The two controls stay separate.
+
+**Status.** Not handled. Both checkboxes carry the same `data-select-id`, so a
+range treats them as one and a click updates both. Pre-existing sentinel pattern
+(the ledger uses `__NO_TAG__` the same way). Low; it needs a deliberate sheet
+value.
+
+### E-099: A touch device has no Ctrl, Cmd or Shift key
+
+**Situation.** The app is used on a phone or tablet.
+
+**Expected.** A tap still toggles one checkbox; range selection is not available
+because there is no modifier key.
+
+**Status.** By design. The same binder is attached, but a tap has no modifier,
+so it behaves like a plain click. No test covers touch modifiers because there
+are none.
+
+### E-100: Ctrl+click on macOS opens a context menu
+
+**Situation.** A macOS user holds Ctrl instead of Cmd and clicks a checkbox.
+
+**Expected.** Cmd+click is the additive modifier on macOS; Ctrl+click may be
+handled by the operating system as a secondary click.
+
+**Status.** By design and not testable in happy-dom. The binder accepts both
+`ctrlKey` and `metaKey`, so Cmd+click and Windows/Linux Ctrl+click work. The
+README names Ctrl/Cmd.
+
+### E-101: A standalone toggle is not part of a group
+
+**Situation.** The user Shift-clicks accessibility mode or "Show new
+transactions only".
+
+**Expected.** The toggle changes once, as before; there is no range.
+
+**Status.** By design (D-023). These controls opt out by not carrying
+`data-select-id`.

@@ -31,6 +31,7 @@ import {
   createMobileDataMetric,
 } from "../../shared/mobile-data-card.component.js";
 import { withSearchInputAttributes } from "../../shared/search-input.js";
+import { bindCheckboxRange } from "../../shared/checkbox-range.js";
 import { el, replace } from "../../core/dom.js";
 import { formatCurrency, parseAmount } from "../../core/utils.js";
 
@@ -50,6 +51,7 @@ class TransactionsComponent {
     this.selectionMode = false;
     this.selectionPurpose = "bulk";
     this.selectedRows = new Set();
+    this.mobileCheckboxRange = null;
     this.activeTimeouts = [];
 
     // AI tag suggestions
@@ -166,6 +168,10 @@ class TransactionsComponent {
     }
     if (this.tagSelector) {
       this.tagSelector.destroy();
+    }
+    if (this.mobileCheckboxRange) {
+      this.mobileCheckboxRange.destroy();
+      this.mobileCheckboxRange = null;
     }
     if (
       this.tableComponent &&
@@ -1121,7 +1127,7 @@ class TransactionsComponent {
     this.tableComponent.selectedRows = new Set(
       this.transactionData
         .filter((item) => this.isRowSelected(item.row))
-        .map((item) => item.row),
+        .map((item) => String(item.row)),
     );
   }
 
@@ -1215,6 +1221,22 @@ class TransactionsComponent {
     this.renderMobileTransactionsList();
   }
 
+  /**
+   * Applies a Shift+click range from the mobile card checkboxes.
+   * @param {string[]} ids
+   * @param {boolean} checked
+   */
+  handleMobileRangeSelection(ids, checked) {
+    ids.forEach((id) => {
+      const rowId = String(id);
+      if (checked) this.selectedRows.add(rowId);
+      else this.selectedRows.delete(rowId);
+    });
+
+    this.updateSelectionUI();
+    this.renderMobileTransactionsList();
+  }
+
   selectAllVisibleRows() {
     this.transactionData.forEach((item) => {
       this.selectedRows.add(String(item.row));
@@ -1253,6 +1275,7 @@ class TransactionsComponent {
             },
             el("input", {
               type: "checkbox",
+              "data-select-id": rowId,
               checked: isSelected,
               onchange: (event) =>
                 this.handleMobileSelectionChange(rowId, event.target.checked),
@@ -1455,6 +1478,8 @@ class TransactionsComponent {
         this.handleFilterChange(type, tag, checked),
       onFilterSelectAll: (type, tags, checked) =>
         this.handleFilterSelectAll(type, tags, checked),
+      onFilterRange: (type, ids, checked) =>
+        this.handleFilterRange(type, ids, checked),
       onSearchChange: (type, term) => this.handleSearchChange(type, term),
     });
 
@@ -1467,6 +1492,29 @@ class TransactionsComponent {
     this.bulkComponent = new TransactionsBulk(this.transactionsDisplay, {
       onToggleMode: (active) => this.toggleSelectionMode(active),
       onApply: (tripVal, catVal) => this.applyBulkTags(tripVal, catVal),
+    });
+
+    this.bindMobileCheckboxRange();
+  }
+
+  /**
+   * Binds the shared range handler to the mobile card list. The container is
+   * recreated whenever the display is rebuilt, so any previous binder is
+   * destroyed first.
+   */
+  bindMobileCheckboxRange() {
+    if (this.mobileCheckboxRange) {
+      this.mobileCheckboxRange.destroy();
+      this.mobileCheckboxRange = null;
+    }
+
+    const container = this.transactionsDisplay.querySelector(
+      "#transactions-mobile-list-container",
+    );
+    if (!container) return;
+
+    this.mobileCheckboxRange = bindCheckboxRange(container, {
+      onRange: (ids, checked) => this.handleMobileRangeSelection(ids, checked),
     });
   }
 
@@ -1802,6 +1850,24 @@ class TransactionsComponent {
       type === "Category" ? this.selectedCategories : this.selectedTrips;
     if (checked) set.add(tag);
     else set.delete(tag);
+    this.handleTagsChange();
+    this.applyFilters();
+  }
+
+  /**
+   * Applies a Shift+click range from a ledger filter list. The selected tag set
+   * is updated directly, then the lists and the ledger are refreshed once.
+   * @param {string} type
+   * @param {string[]} ids
+   * @param {boolean} checked
+   */
+  handleFilterRange(type, ids, checked) {
+    const set =
+      type === "Category" ? this.selectedCategories : this.selectedTrips;
+    ids.forEach((id) => {
+      if (checked) set.add(id);
+      else set.delete(id);
+    });
     this.handleTagsChange();
     this.applyFilters();
   }

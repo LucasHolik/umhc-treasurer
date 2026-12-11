@@ -1,19 +1,25 @@
 import { el, replace } from "../../core/dom.js";
 import { sanitizeForId } from "../../core/utils.js";
 import { withSearchInputAttributes } from "../../shared/search-input.js";
+import { bindCheckboxRange } from "../../shared/checkbox-range.js";
 import MobileDisclosureComponent from "../../shared/mobile-disclosure.component.js";
 
 export default class AnalysisFilters {
   constructor(element, callbacks, options = {}) {
     this.element = element;
-    this.callbacks = callbacks || {}; // { onFilterChange, onSearchChange, onTypeChange }
+    this.callbacks = callbacks || {}; // { onFilterChange, onFilterRange, onSearchChange, onTypeChange }
     this.options = options || {};
     this.disclosure = null;
+    this.rangeBinders = {};
     this.render();
     this.bindEvents();
   }
 
   render() {
+    // render() rebuilds the selector containers, so binders attached to the
+    // old ones must go first; populateTagList binds the new ones lazily.
+    this.destroyRangeBinders();
+
     const filtersBody = el(
       "div",
       { className: "analysis-filter-section" },
@@ -210,6 +216,8 @@ export default class AnalysisFilters {
     const container = this.element.querySelector(containerId);
     if (!container) return;
 
+    this.ensureRangeBinder(containerId, container, type);
+
     if (!tagsArray || tagsArray.length === 0) {
       replace(
         container,
@@ -294,6 +302,7 @@ export default class AnalysisFilters {
         id: uid,
         value: tag,
         className: "tag-item-input",
+        dataset: { selectId: tag },
       });
       input.checked = isChecked;
       input.indeterminate = isIndeterminate;
@@ -332,7 +341,36 @@ export default class AnalysisFilters {
     this.disclosure.setSummary(summaryConfig);
   }
 
+  /**
+   * Binds one range handler per selector container, lazily and once. The
+   * containers survive a list re-render, so the binder and its anchor do too.
+   * @param {string} containerId
+   * @param {HTMLElement} container
+   * @param {string} type
+   */
+  ensureRangeBinder(containerId, container, type) {
+    if (this.rangeBinders[containerId]) return;
+
+    this.rangeBinders[containerId] = bindCheckboxRange(container, {
+      onRange: (ids, checked) => {
+        if (this.callbacks.onFilterRange) {
+          this.callbacks.onFilterRange(type, ids, checked);
+        }
+      },
+    });
+  }
+
+  destroyRangeBinders() {
+    Object.values(this.rangeBinders).forEach((binder) => {
+      if (binder && typeof binder.destroy === "function") {
+        binder.destroy();
+      }
+    });
+    this.rangeBinders = {};
+  }
+
   destroy() {
+    this.destroyRangeBinders();
     if (this.disclosure && typeof this.disclosure.destroy === "function") {
       this.disclosure.destroy();
     }

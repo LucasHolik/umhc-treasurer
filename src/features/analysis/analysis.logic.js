@@ -568,6 +568,30 @@ class AnalysisLogic {
   }
 
   /**
+   * Returns the visible trips whose type is one of `types`.
+   *
+   * Pure helper exposed on the exported AnalysisLogic instance for callers and
+   * tests. Accepts an array or a Set of type names; a single string also works.
+   * Unknown types, a missing map and no matches all produce an empty array.
+   * @param {string[]} visibleTrips - Trips already filtered by scope.
+   * @param {Object<string, string>} tripTypeMap - Trip name to type name.
+   * @param {string[]|Set<string>|string} types - Type names to keep.
+   * @returns {string[]} The matching trips, in the given visible order.
+   */
+  getTripsForTypes(visibleTrips, tripTypeMap, types) {
+    const trips = Array.isArray(visibleTrips) ? visibleTrips : [];
+    const map = tripTypeMap || {};
+
+    let wanted;
+    if (types instanceof Set) wanted = types;
+    else if (Array.isArray(types)) wanted = new Set(types);
+    else if (typeof types === "string") wanted = new Set([types]);
+    else wanted = new Set();
+
+    return trips.filter((trip) => wanted.has(map[trip]));
+  }
+
+  /**
    * Calculates the state of tag filters (visible trips, types, and their checked status).
    * @param {Object} tagsData - The raw tags data from the store.
    * @param {string} tripStatusFilter - Current trip status filter ('All', 'Active', etc.).

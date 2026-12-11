@@ -1,5 +1,6 @@
 import { el, replace } from "../../core/dom.js";
 import MobileDisclosureComponent from "../../shared/mobile-disclosure.component.js";
+import { bindCheckboxRange } from "../../shared/checkbox-range.js";
 import { TRIP_STATUSES } from "../../core/trip-status.js";
 
 export default class AnalysisControls {
@@ -8,7 +9,8 @@ export default class AnalysisControls {
     this.callbacks = callbacks || {};
     this.options = options || {};
     this.disclosures = {};
-    // callbacks: { onTimeframeChange, onStatusChange, onDateChange, onMetricChange, onChartTypeChange, onGroupChange, onPresetClick, onToggleTable, onDownload }
+    this.tripTypeRangeBinder = null;
+    // callbacks: { onTimeframeChange, onStatusChange, onDateChange, onMetricChange, onChartTypeChange, onGroupChange, onPresetClick, onToggleTable, onDownload, onTripTypeExpansionToggle, onTripTypeExpansionRange }
     this.render();
   }
 
@@ -23,6 +25,10 @@ export default class AnalysisControls {
   }
 
   render() {
+    // A re-render replaces #trip-type-expansion-list, so drop any binder bound
+    // to the previous list; renderTripTypeExpansionList binds lazily.
+    this.destroyTripTypeRangeBinder();
+
     // 1. Scope Section
     const timeframeSelect = el(
       "select",
@@ -474,6 +480,8 @@ export default class AnalysisControls {
     const list = this.element.querySelector("#trip-type-expansion-list");
     if (!list) return;
 
+    this.ensureTripTypeRangeBinder(list);
+
     const sorted = [...tripTypes].sort();
     if (sorted.length === 0) {
       replace(
@@ -494,6 +502,7 @@ export default class AnalysisControls {
         id: uid,
         value: type,
         className: "tag-item-input",
+        dataset: { selectId: type },
       });
       input.checked = expandedTripTypes.has(type);
       input.addEventListener("change", (e) => {
@@ -526,7 +535,31 @@ export default class AnalysisControls {
     }
   }
 
+  /**
+   * Binds the range handler to the trip-type expansion list, lazily and once.
+   * @param {HTMLElement} list
+   */
+  ensureTripTypeRangeBinder(list) {
+    if (this.tripTypeRangeBinder) return;
+
+    this.tripTypeRangeBinder = bindCheckboxRange(list, {
+      onRange: (types, checked) => {
+        if (typeof this.callbacks.onTripTypeExpansionRange === "function") {
+          this.callbacks.onTripTypeExpansionRange(types, checked);
+        }
+      },
+    });
+  }
+
+  destroyTripTypeRangeBinder() {
+    if (this.tripTypeRangeBinder) {
+      this.tripTypeRangeBinder.destroy();
+      this.tripTypeRangeBinder = null;
+    }
+  }
+
   destroy() {
+    this.destroyTripTypeRangeBinder();
     Object.values(this.disclosures).forEach((disclosure) => {
       if (disclosure && typeof disclosure.destroy === "function") {
         disclosure.destroy();
