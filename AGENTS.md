@@ -72,13 +72,14 @@ Prefer modules with a **small, simple interface** that hide a **large amount of 
 - Linting, formatting and type checks (whichever the project uses, see section 10) must also pass before a part is done. Treat their failures like test failures.
 - **Keep tool output quiet.** Use the terse or quiet commands from section 10 so that a passing run does not flood the context. If a test or build command prints more than 50 lines, redirect it to a temporary log file and inspect only the failure summary (`tail -n 50`).
 
-### Run tests locally, not on CI
+### Run tests locally, and in CI
 
-GitHub Actions minutes are limited, so tests run on the machine the agent is working on, not on CI.
+Tests run on the machine the agent is working on before every commit. This repository also has a CI workflow, `.github/workflows/ci.yml`, which runs the same commands on every pull request and every push to `main`. Its `Verify` job must pass before the mirror to `UMHC/umhc-treasury` runs (D-024).
 
-- Do not add, enable or extend CI workflows unless the user explicitly asks.
-- If a repo already has CI that runs on push or on pull requests, add `[skip ci]` to commit messages unless the user has asked for a CI run. Commits destined for `main` in this repository are the exception (section 10).
-- "Tests pass" means they pass locally. Say in the report where they were run (for example "macOS, local" or "Linux cloud container").
+- Do not add, enable or extend CI workflows beyond the documented one unless the user explicitly asks.
+- Never add `[skip ci]` to a commit. It would skip the checks and, on `main`, the deployment mirror (D-024).
+- Run `npm run check` locally before every push. "Tests pass" means they pass locally; say in the report where they were run (for example "macOS, local" or "Linux cloud container"), and whether the CI run for the push is green.
+- The repository is public, so standard Ubuntu runners are free. Do not add macOS or Windows runners without a reason; local runs cover those platforms, and CI uses Ubuntu with the Node version in `.nvmrc`.
 
 ### Test platforms
 
@@ -273,14 +274,14 @@ Keep it short. The detail lives in the planning files; the report should point t
 - **What it is**: A browser app for the UMHC treasurer: dashboard, transactions, tags, analysis and Excel import for the club's accounts. The frontend is static, the API is Google Apps Script and the database is a Google Sheet. The full description lives in `README.md`.
 - **Language and framework**: Vanilla JavaScript (ES modules), no framework and no build step; plain CSS. Backend: Google Apps Script (V8). No TypeScript. Tests: Node's built-in test runner with happy-dom, development only.
 - **Target platforms**: Web. Current Chrome, Edge, Firefox and Safari on desktop, and Chrome on Android and Safari on iOS (about Safari 14.1 and later). Tests run under Node 22.6 or later on macOS (Apple Silicon), Windows 11 and Linux; interface checks are manual in a browser. No GPU or hardware-specific tests (D-008).
-- **Install dependencies**: `npm install` (development only: `@happy-dom/global-registrator`; the app has no runtime dependencies). `user-scripts/install.sh` or `install.bat` does the same.
-- **Run tests**: `npm test` (the full suite, no browser or backend; it prints only the summary, so no extra quiet flag is needed). `npm run test:watch` re-runs on change. `user-scripts/test.sh` or `test.bat` runs it too.
+- **Install dependencies**: `npm install` (development only: `@happy-dom/global-registrator` and `prettier`; the app has no runtime dependencies). CI uses `npm ci`. `user-scripts/install.sh` or `install.bat` does the same.
+- **Run tests**: `npm test` (the full suite, no browser or backend; it prints only the summary, so no extra quiet flag is needed). `npm run test:watch` re-runs on change. `npm run check` runs the tests and the format check together, as CI does. `user-scripts/test.sh` or `test.bat` runs the tests too.
 - **Run slow or hardware-specific tests**: None. The suite takes about a second.
-- **Lint and format**: `npm run format:check` to check, `npm run format` to write (Prettier 3). There is no linter. `user-scripts/format.sh` or `format.bat` writes the formatting.
+- **Lint and format**: `npm run format:check` to check, `npm run format` to write (Prettier 3, pinned as a development dependency and run from the local binary). There is no linter. `user-scripts/format.sh` or `format.bat` writes the formatting.
 - **Type check**: None. Plain JavaScript with JSDoc comments only.
 - **Build or run**: There is no build step. Serve the repository root over HTTP, for example `python3 -m http.server`, then open `http://localhost:8000`. `user-scripts/serve.sh` or `serve.bat` does this. `npm start` only prints a message. `file://` will not work because of ES modules, and a plain HTTP address on the local network will not work because `crypto.subtle` needs a secure context (HTTPS or localhost).
 - **User scripts**: `user-scripts/install.sh` and `install.bat` run `npm install`; `serve.sh` and `serve.bat` serve the root at `http://localhost:8000`; `test.sh` and `test.bat` run `npm test`; `format.sh` and `format.bat` run `npm run format`. Keep both platforms in step when a command changes.
-- **Anything unusual**: Google Apps Script changes need the changed `.gs` files pasted into the editor and the web app redeployed; the app needs a script URL and passkey to log in, but the tests do not. Requests are JSONP and signed with HMAC-SHA256. Tests and their dependencies are development only: nothing in `src/` imports `tests/` or `node_modules/`. The `npm test` script needs Node 22.6 or later: Node 20 does not expand the quoted glob, and Node 22.0 to 22.5 fail three debounce tests in the mock timers. With `node --test tests/`, the suite itself also passes on Node 20. There is no test CI by choice, so run `npm test` locally. Commits to `main` must not carry `[skip ci]`, because the only workflow mirrors `main` to `UMHC/umhc-treasury` and there is no test job to skip (D-002). `src/lib/` is vendored and not formatted; generated `.archify/` output is not formatted either (D-005).
+- **Anything unusual**: Google Apps Script changes need the changed `.gs` files pasted into the editor and the web app redeployed; the app needs a script URL and passkey to log in, but the tests do not. Requests are JSONP and signed with HMAC-SHA256. Tests and their dependencies are development only: nothing in `src/` imports `tests/` or `node_modules/`. The `npm test` script needs Node 22.6 or later: Node 20 does not expand the quoted glob, and Node 22.0 to 22.5 fail three debounce tests in the mock timers. With `node --test tests/`, the suite itself also passes on Node 20. CI is `.github/workflows/ci.yml` (D-024): the `Verify` job runs `npm ci`, `npm test` and `npm run format:check` on Ubuntu with the Node version from `.nvmrc` for every pull request and every push to `main`; the `sync` job then force-pushes `main` to `UMHC/umhc-treasury` only if `Verify` passed, and only for a push to `main` from `LucasHolik/umhc-treasurer`. Branch protection on `main` requires the `Verify` check. Never use `[skip ci]`, because it would skip both the checks and the mirror. `src/lib/` is vendored and not formatted; generated `.archify/` output is not formatted either (D-005).
 
 ### 10.1 Layering and code rules
 

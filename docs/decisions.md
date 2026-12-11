@@ -53,6 +53,10 @@ public site stale. The workflow is a deployment step, not a test run, so the
 rule in section 3 does not serve its purpose here. Tests stay local. This
 entry should be revisited if a test workflow is ever added.
 
+**Superseded in part by.** D-024, which adds a test workflow and branch
+protection. Its `[skip ci]` rule is now the opposite: never add it, because it
+would skip the checks and the deployment.
+
 **Decided by.** Overseer, 2026-11-08.
 
 ### D-003: How should the full test suite run outside a browser?
@@ -639,3 +643,88 @@ and no group needs its own copy. The module binds to each list rather than to
 `document`, so it does not add a new global event.
 
 **Decided by.** Overseer, 2026-12-11, within the feature the user requested.
+
+### D-024: Add CI tests and gate the org mirror on them
+
+**Question.** Should the repository get an automated test workflow, what should
+it run, and how should it relate to the workflow that mirrors `main` to
+`UMHC/umhc-treasury`?
+
+**Context.** The only workflow is `.github/workflows/sync.yml`, which runs on a
+push to `main` and force-pushes `main` to `UMHC/umhc-treasury`, which hosts the
+public site. It runs no checks, so a broken commit is published. D-002 said the
+tests stay local and should be revisited if a test workflow were ever added.
+The user asked for proper CI testing before the mirror push. The repository is
+public, so standard GitHub-hosted runners are free.
+
+**Options.**
+
+1. **Keep tests local only.** No workflow, no cost, but a failing commit still
+   reaches the public site and nothing checks pull requests.
+2. **One `ci.yml` with a `verify` job and a dependent `sync` job.** Tests run on
+   pull requests and on pushes to `main`; the mirror job declares
+   `needs: verify` and only runs on a push to `main` from this repository.
+3. **Gate `main` only.** Add checks before the mirror but not on pull requests.
+   A broken commit can still merge; it just is not published.
+4. **A separate `ci.yml` and `workflow_run` for the mirror.** Keeps the files
+   apart, but `workflow_run` adds indirection and is harder to reason about.
+
+**Choice.** Option 2, one `.github/workflows/ci.yml`, on `ubuntu-latest` with
+Node 22 only. The `verify` job runs `npm ci`, `npm test` and
+`npm run format:check`, with `permissions: contents: read`, a ten minute
+timeout, and concurrency that cancels superseded pull-request runs but never a
+deployment. The `sync` job keeps the existing force-push and
+`secrets.DESTINATION_TOKEN`, runs only after `verify`, and only for
+`push` events from `LucasHolik/umhc-treasurer`. Branch protection on `main`
+requires the `Verify` check; it is enabled after the workflow lands, with
+administrators still able to bypass in an emergency.
+
+**Reason.** Pull requests are checked before they merge, and the deployment
+cannot publish a revision that fails its own suite. One file with `needs:` is
+simpler and more reliable than `workflow_run`. Public runners make a single
+Ubuntu job free and fast (the suite takes about 1.4 s), and local runs on macOS
+and Windows continue to cover the other platforms as D-008 says. A Windows or
+macOS matrix would add wall-clock time without testing anything the suite does
+differently.
+
+**Applied.** Branch protection was enabled on `main` on 2026-12-11 through the
+GitHub API: the required status check is `Verify` (GitHub Actions), `strict` is
+false so a branch does not have to be up to date before merging, force pushes
+and branch deletions are disabled, no review is required, and administrators
+can still bypass in an emergency (`enforce_admins` false). Non-admin merges are
+blocked until `Verify` passes.
+
+**Decided by.** User, 2026-12-11.
+
+### D-025: Pin Prettier and Node for CI
+
+**Question.** How should CI and local machines run the same formatting tool and
+Node version?
+
+**Context.** `format` and `format:check` call `npx -y prettier@3`, which
+downloads the latest 3.x on every run and therefore can change between runs
+without a commit. There is no `.nvmrc`, and the tests need Node 22.6 or later
+because earlier versions do not expand the quoted glob and Node 22.0 to 22.5
+fail three debounce tests (D-008).
+
+**Options.**
+
+1. **Leave `npx -y prettier@3`.** No new dependency, but CI needs the network
+   every run and a new Prettier minor could reformat the repository and break
+   the check with no code change.
+2. **Pin Prettier as a devDependency, add `.nvmrc` and `engines`.** One
+   development-only dependency, reproducible runs, and the Node requirement is
+   stated once.
+3. **Vendor a formatter.** Unnecessary weight for a development tool.
+
+**Choice.** Option 2. `prettier` `^3.10.2` is a `devDependency`; the scripts use
+the local binary (`prettier --check .`); `npm run check` runs the tests and the
+format check together; `.nvmrc` holds `22`; `engines.node` is `>=22.6`. CI
+installs with `npm ci` and reads the Node version from `.nvmrc`.
+
+**Reason.** The lockfile makes the CI run reproducible, removes a per-run
+download, and means a Prettier patch cannot change the gate by surprise.
+Prettier is development only and is not shipped with the static app. The
+`check` script gives local and CI one command to run.
+
+**Decided by.** User, 2026-12-11.

@@ -7,8 +7,9 @@
   "scripts": {
     "start": "echo \"This is a client-side app. Open index.html in your browser or serve with a static server (e.g., 'python3 -m http.server').\"",
     "test": "node --disable-warning=ExperimentalWarning --import ./tests/setup.js --test \"tests/**/*.test.js\"",
-    "format": "npx -y prettier@3 --write .",
-    "format:check": "npx -y prettier@3 --check .",
+    "check": "npm test && npm run format:check",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test:watch": "node --disable-warning=ExperimentalWarning --import ./tests/setup.js --test --watch \"tests/**/*.test.js\""
   },
   "keywords": [
@@ -25,7 +26,11 @@
   "directories": {
     "lib": "src/lib"
   },
+  "engines": {
+    "node": ">=22.6"
+  },
   "devDependencies": {
-    "@happy-dom/global-registrator": "^21.0.3"
+    "@happy-dom/global-registrator": "^21.0.3",
+    "prettier": "^3.10.2"
   }
 }

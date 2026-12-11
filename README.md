@@ -81,10 +81,11 @@ The tests are for developers only; the app itself needs no install or build step
 
 ```bash
 npm install   # once
-npm test
+npm test      # the suite
+npm run check # the tests and the format check together
 ```
 
-The suite runs in Node 22.6 or later and needs no browser, Google account or backend. Formatting is checked with `npm run format:check`. `user-scripts/install.sh` and `user-scripts/test.sh` (or the `.bat` versions) run the install and the tests too.
+The suite runs in Node 22.6 or later and needs no browser, Google account or backend. GitHub Actions runs the same checks on every pull request and every push to `main`, and the mirror to the UMHC repository only runs after they pass. Formatting is checked with `npm run format:check`. `user-scripts/install.sh` and `user-scripts/test.sh` (or the `.bat` versions) run the install and the tests too.
 
 See [AGENTS.md](AGENTS.md) for the workflow, design and testing rules.
 

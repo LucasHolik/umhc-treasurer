@@ -155,3 +155,17 @@ Key decision: D-023 chose the desktop file-manager model. A plain click stays ad
 Bugs fixed: B-014. The first attempt cancelled the native click and re-applied the clicked box's state in a microtask; a real browser restored the previous state, so the clicked transaction box stayed unchecked. The binder now leaves the native toggle alone, and `SortableTable.handleRowSelect` ignores the duplicate change report so a range still notifies once. The two Phase 7 tests written for the cancelled-click approach were replaced; no pre-phase test changed.
 
 The suite grew from 446 to 506 tests. All parts were approved by fresh reviewers, and `npm test` and `prettier --check .` pass locally on macOS (Node v26.12.1). Residual low-risk cases are recorded as E-087 (a row or card click does not move the anchor), E-088 (the mobile Select All Visible/Clear buttons and leaving selection mode can leave a stale anchor), E-093 (a second `AnalysisFilters.render()` drops search listeners), E-097 (a blank Type is not range-selectable) and E-098 (a Type named `__NO_TYPE__` collides with the sentinel).
+
+## Phase 8: CI testing and gated deployment
+
+Merged in pull request #25. What was built:
+
+- **Toolchain pinning (`package.json`, `package-lock.json`, `.nvmrc`)**: Prettier `^3.10.2` is a development dependency and the format scripts use the local binary instead of `npx -y prettier@3`; `npm run check` runs the tests and the format check together; `.nvmrc` holds `22` and `engines.node` is `>=22.6`, matching D-008.
+- **CI workflow (`.github/workflows/ci.yml`)**: replaces `sync.yml`. The `Verify` job runs on `ubuntu-latest` for every pull request and every push to `main`, with the Node version from `.nvmrc`, `npm ci`, `npm test` and `npm run format:check`, read-only permissions, a ten-minute timeout and concurrency that cancels superseded pull-request runs. The `sync` job needs `Verify` and force-pushes `main` to `UMHC/umhc-treasury` with `DESTINATION_TOKEN`, only on a push to `main` from `LucasHolik/umhc-treasurer`.
+- **Branch protection**: `main` now requires the `Verify` check, with `strict` false, administrators able to bypass, and force pushes and deletions disabled.
+- **Documentation**: `AGENTS.md` section 3 and section 10, `ARCHITECTURE.md` (tests and deployment) and `README.md` describe the new flow. D-024 supersedes the test-CI part of D-002; D-025 records the toolchain pinning.
+- **B-015**: `npm audit` reports a high severity advisory in `ws`, a development-only transitive dependency of happy-dom; recorded open.
+
+Key decisions: D-024 (one workflow, pull-request checks plus a deployment gate, Ubuntu and Node 22 only) and D-025 (pin Prettier, add `.nvmrc` and `engines`).
+
+Checks: 506 tests pass locally on macOS (Node 26.12.1). The pull request's `Verify` run passed in 16 seconds with no deprecation annotation, and `sync` was skipped on the pull request. Deferred: B-015, and Windows or macOS runners, which local runs continue to cover.
