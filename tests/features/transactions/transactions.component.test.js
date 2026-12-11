@@ -392,7 +392,7 @@ test("Escape on document closes an open tag list via handleInteractiveTagKeydown
   );
 });
 
-test("desktop selection mode: Shift-click selects the visible range and Ctrl-click toggles one row", async () => {
+test("desktop selection mode: Shift-click selects the visible range and Ctrl-click toggles one row", () => {
   const { root, component } = mountTransactions({ isMobile: false });
   component.toggleSelectionMode(true);
 
@@ -416,7 +416,7 @@ test("desktop selection mode: Shift-click selects the visible range and Ctrl-cli
     "1 selected",
   );
 
-  await Promise.resolve();
+  // Row checkboxes reflect the click's native toggle without a microtask.
   assert.equal(desktopRowCheckbox(root, "2").checked, false);
   assert.equal(desktopRowCheckbox(root, "3").checked, true);
 });
@@ -510,7 +510,7 @@ test("filter lists: Shift-click applies the visible Category range once and keep
 
   const shiftEvent = clickCheckbox(categoryBox("Fuel"), { shiftKey: true });
 
-  assert.equal(shiftEvent.defaultPrevented, true);
+  assert.equal(shiftEvent.defaultPrevented, false);
   assert.deepEqual([...component.selectedCategories].sort(), [
     "Food",
     "Fuel",

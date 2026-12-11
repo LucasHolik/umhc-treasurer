@@ -107,7 +107,7 @@ test("Shift-click applies the inclusive type range including (No Type) and updat
     shiftKey: true,
   });
 
-  assert.equal(shiftEvent.defaultPrevented, true);
+  assert.equal(shiftEvent.defaultPrevented, false);
   assert.deepEqual(
     [...addTrip.typeFilterSet].sort(),
     [NO_TYPE, "Expedition", "Social", "Training"].sort(),

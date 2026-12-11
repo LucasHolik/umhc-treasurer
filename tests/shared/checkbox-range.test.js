@@ -279,7 +279,7 @@ test("resetAnchor() clears the anchor and destroy() removes the listener", () =>
   assert.equal(calls.length, 1);
 });
 
-test("Shift+click calls preventDefault()", () => {
+test("a Shift+click does not cancel the native click and leaves the clicked box checked", async () => {
   const container = createGroup([{ id: "a" }, { id: "b" }]);
   mountGroup(container);
   const [a, b] = groupCheckboxes(container);
@@ -287,25 +287,42 @@ test("Shift+click calls preventDefault()", () => {
   clickCheckbox(a);
   const event = clickCheckbox(b, { shiftKey: true });
 
-  assert.equal(event.defaultPrevented, true);
+  assert.equal(event.defaultPrevented, false);
+  assert.equal(b.checked, true);
+
+  // One macrotask later nothing has restored the pre-click state.
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(b.checked, true);
 });
 
-test("the clicked box keeps the state the range applied after the cancelled click", async () => {
+test("the clicked box is checked immediately after a Shift+click", () => {
   const container = createGroup([{ id: "a" }, { id: "b" }, { id: "c" }]);
   mountGroup(container);
   const [a, b, c] = groupCheckboxes(container);
 
   clickCheckbox(a);
   clickCheckbox(c, { shiftKey: true });
-  await Promise.resolve();
 
+  // No microtask is awaited: the native toggle has already applied.
   assert.equal(c.checked, true);
 
   a.checked = true;
   b.checked = true;
   c.checked = true;
   clickCheckbox(c, { shiftKey: true });
-  await Promise.resolve();
 
   assert.equal(c.checked, false);
+});
+
+test("clicking the first box then Shift+clicking the third selects all three and checks the third", () => {
+  const container = createGroup([{ id: "a" }, { id: "b" }, { id: "c" }]);
+  const { calls } = mountGroup(container);
+  const [a, b, c] = groupCheckboxes(container);
+
+  clickCheckbox(a);
+  const event = clickCheckbox(c, { shiftKey: true });
+
+  assert.equal(event.defaultPrevented, false);
+  assert.deepEqual(calls, [{ ids: ["a", "b", "c"], checked: true }]);
+  assert.equal(c.checked, true);
 });

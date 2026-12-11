@@ -1007,17 +1007,21 @@ Select All also resets the anchor explicitly
 (`tests/shared/sortable-table.component.test.js`, "Select All selects every row,
 clears them and resets the anchor").
 
-### E-085: The browser restores the clicked checkbox after the cancelled click
+### E-085: A Shift+click must not cancel the native checkbox toggle
 
-**Situation.** The binder cancels the browser's own toggle so it can apply the
-range itself. A browser restores the clicked box's previous checked state after
-the click finishes.
+**Situation.** The binder applies the range to the clicked box and the boxes
+before it. If it cancelled the native click, a browser could restore the
+clicked box's previous checked state after the event, leaving it out of the
+range.
 
-**Expected.** The clicked box ends up showing the state the range applied.
+**Expected.** The clicked box keeps the state its native toggle produced, and
+the range includes it.
 
-**Status.** Handled by re-applying the state in a microtask
-(`tests/shared/checkbox-range.test.js`, "the clicked box keeps the state the
-range applied after the cancelled click").
+**Status.** Handled by leaving the native toggle alone and letting the box's
+own click/change handler run after the range (B-014). Tests: "a Shift+click
+does not cancel the native click and leaves the clicked box checked", "clicking
+the first box then Shift+clicking the third selects all three and checks the
+third" (`tests/shared/checkbox-range.test.js`).
 
 ### E-086: A checkbox stops the click from propagating
 

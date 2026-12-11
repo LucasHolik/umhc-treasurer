@@ -117,7 +117,7 @@ test("Shift+click reports the inclusive Category range in DOM order", () => {
     { shiftKey: true },
   );
 
-  assert.equal(event.defaultPrevented, true);
+  assert.equal(event.defaultPrevented, false);
   assert.deepEqual(calls, [
     {
       type: "Category",

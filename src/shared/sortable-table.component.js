@@ -324,6 +324,13 @@ export default class SortableTable {
 
   handleRowSelect(id, checked) {
     const rowId = String(id);
+
+    // A Shift+click already applied the range and reported it, then the
+    // browser's native toggle delivered its own change event. Skip the second
+    // report when this row is already in the state the checkbox asks for, so a
+    // range action still notifies once.
+    if (this.selectedRows.has(rowId) === Boolean(checked)) return;
+
     if (checked) this.selectedRows.add(rowId);
     else this.selectedRows.delete(rowId);
     if (this.onSelectionChange)

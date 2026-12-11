@@ -658,9 +658,7 @@ test("Shift-click selects the inclusive range of enabled ticks", async () => {
     shiftKey: true,
   });
 
-  assert.equal(shiftEvent.defaultPrevented, true);
-  // The binder reapplies the clicked state after the cancelled click.
-  await Promise.resolve();
+  assert.equal(shiftEvent.defaultPrevented, false);
   assert.deepEqual(ticksState(), [true, true, true, false]);
   assert.equal(q(".suggest-count").textContent, "3 of 4 selected");
   assert.equal(q("#suggest-apply-btn").textContent, "Apply 3 suggestions");
@@ -689,7 +687,6 @@ test("a disabled tick inside a range is skipped and cannot be Shift-clicked", as
   assert.equal(disabledTick.checked, false);
 
   clickCheckbox(qa(".suggest-row__tick")[2], { shiftKey: true });
-  await Promise.resolve();
 
   assert.deepEqual(ticksState(), [true, false, true]);
   assert.equal(qa(".suggest-row__tick")[1].disabled, true);
@@ -706,7 +703,6 @@ test("a Shift-click leaves the selection outside the range alone", async () => {
   // range, which must not touch tick 3.
   clickCheckbox(qa(".suggest-row__tick")[0]);
   clickCheckbox(qa(".suggest-row__tick")[2], { shiftKey: true });
-  await Promise.resolve();
 
   assert.deepEqual(ticksState(), [false, false, false, true]);
   assert.equal(q(".suggest-count").textContent, "1 of 4 selected");
@@ -772,7 +768,6 @@ test("the range anchor still works after refreshRow replaces a row", async () =>
   assert.deepEqual(ticksState(), [false, true, true, true]);
 
   clickCheckbox(qa(".suggest-row__tick")[2], { shiftKey: true });
-  await Promise.resolve();
 
   assert.deepEqual(ticksState(), [false, false, false, true]);
   assert.equal(q(".suggest-count").textContent, "1 of 4 selected");

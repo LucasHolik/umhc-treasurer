@@ -4,9 +4,11 @@
  * Checkboxes opt in with `data-select-id`. The group's order is the current
  * DOM order of those checkboxes. A click without Shift only records the
  * anchor and leaves the normal click/change handling alone. A Shift+click
- * prevents the browser toggling the clicked box, reads the checked state the
- * click produced, and calls onRange with every enabled id from the anchor to
- * the clicked box, inclusive. Selection outside the range and the anchor are
+ * reads the checked state the browser's native toggle produced and calls
+ * onRange with every enabled id from the anchor to the clicked box, inclusive.
+ * The native toggle and the checkbox's own click/change handlers are left
+ * alone, so the clicked box and the rest of the range agree once both
+ * callbacks have run. Selection outside the range and the anchor are
  * unchanged. A checkbox without `data-select-id` (a Select All box) resets
  * the anchor. Disabled checkboxes are skipped and cannot be an anchor or a
  * Shift-click target.
@@ -69,9 +71,12 @@ export function bindCheckboxRange(container, options) {
       return;
     }
 
-    // Read the state the click produced before cancelling the browser toggle.
+    // The browser has already toggled the box before this capture listener
+    // runs, so checkbox.checked is the state the native toggle produced. Leave
+    // the click alone: the native toggle and the box's own click/change
+    // handlers run afterwards, and both callbacks are idempotent, so the
+    // clicked box and the rest of the range end up agreeing.
     const checked = checkbox.checked;
-    event.preventDefault();
 
     const start = Math.min(anchorIndex, clickedIndex);
     const end = Math.max(anchorIndex, clickedIndex);
@@ -80,14 +85,6 @@ export function bindCheckboxRange(container, options) {
     if (typeof onRange === "function") {
       onRange(ids, checked);
     }
-
-    // Cancelling a checkbox click makes the browser restore its previous
-    // checked state once the event has finished. Reapply the state the range
-    // produced after the event, or the clicked box would disagree with the
-    // selection the caller has just applied.
-    queueMicrotask(() => {
-      if (checkbox.isConnected) checkbox.checked = checked;
-    });
   };
 
   // Capture so the group sees the click even if a checkbox stops propagation

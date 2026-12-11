@@ -39,12 +39,13 @@ headline behaviour the user asked for.
    * Checkboxes opt in with `data-select-id`. The group's order is the current
    * DOM order of those checkboxes. A click without Shift only records the
    * anchor and leaves the normal click/change handling alone. A Shift+click
-   * prevents the browser toggling the clicked box, reads the checked state the
-   * click produced, and calls onRange with every enabled id from the anchor to
-   * the clicked box, inclusive. Selection outside the range and the anchor are
-   * unchanged. A checkbox without `data-select-id` (a Select All box) resets
-   * the anchor. Disabled checkboxes are skipped and cannot be an anchor or a
-   * Shift-click target.
+   * reads the checked state the browser's native toggle produced and calls
+   * onRange with every enabled id from the anchor to the clicked box,
+   * inclusive. The native toggle and the box's own click/change handlers are
+   * left alone. Selection outside the range and the anchor are unchanged. A
+   * checkbox without `data-select-id` (a Select All box) resets the anchor.
+   * Disabled checkboxes are skipped and cannot be an anchor or a Shift-click
+   * target.
    *
    * @param {HTMLElement} container
    * @param {{ onRange: (ids: string[], checked: boolean) => void }} options
@@ -55,8 +56,9 @@ headline behaviour the user asked for.
 
   Implementation notes: delegate `click`, not `change`, because a `change`
   event carries no modifier keys. Store the anchor as the string
-  `data-select-id`. Read `input.checked` in the click handler before the event
-  is cancelled. Do not add a global `document` listener.
+  `data-select-id`. Read `input.checked` in the click handler as the state the
+  native toggle produced, and do not cancel the click. Do not add a global
+  `document` listener.
 
 - `src/shared/sortable-table.component.js`:
   - Put `data-select-id: String(item[this.rowIdField])` on every row checkbox.
@@ -94,7 +96,10 @@ headline behaviour the user asked for.
   - disabled boxes in the range are omitted and a disabled box is not a target;
   - a checkbox without `data-select-id` resets the anchor and is ignored;
   - `destroy()` removes the listener and `resetAnchor()` clears the anchor;
-  - Shift+click calls `preventDefault()`.
+  - a Shift+click does not cancel the native click, and the clicked box keeps
+    its checked state immediately and after a macrotask;
+  - the reported regression: click the first box, Shift+click the third, and
+    all three are selected with the third checked.
 - New `tests/shared/sortable-table.component.test.js`. Cover:
   - Shift-click across sorted rows selects the visible range and fires
     `onSelectionChange` once;
@@ -122,9 +127,21 @@ headline behaviour the user asked for.
 - No existing test is changed.
 - `npm test`, `npm run format:check` and the full suite pass locally.
 
-**Existing tests affected.** None.
+**Existing tests affected.** Two Part 1 tests written for the first attempt
+("Shift+click calls preventDefault()" and "the clicked box keeps the state the
+range applied after the cancelled click") were replaced by the no-cancellation
+tests above. They were added in this phase and never merged; no pre-phase test
+changed. See B-014.
 
 **Status.** done.
+
+**Follow-up (2026-12-11).** The first attempt cancelled the native click and
+re-applied the clicked box's state in a microtask. The user reported that the
+clicked box stayed unchecked in the transactions section. The binder now leaves
+the native toggle alone; `SortableTable.handleRowSelect` skips the duplicate
+change report when the range already applied the state. Regression test:
+"clicking the first box then Shift+clicking the third selects all three and
+checks the third". B-014 records the cause.
 
 ### Part 2: Ledger and analysis filter lists
 

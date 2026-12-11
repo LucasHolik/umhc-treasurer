@@ -68,7 +68,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-test("Shift-click across sorted rows selects the visible range and fires onSelectionChange once", async () => {
+test("Shift-click across sorted rows selects the visible range and fires onSelectionChange once", () => {
   const { container, table, selectionChanges } = mountTable(ROWS, {
     initialSortField: "name",
     initialSortAsc: true,
@@ -103,7 +103,6 @@ test("Shift-click across sorted rows selects the visible range and fires onSelec
   assert.deepEqual(table.getSelectedRows().sort(), ["1", "2", "3"]);
   assert.equal(renders, 0);
 
-  await Promise.resolve();
   assert.ok(rowCheckboxes(container).every((checkbox) => checkbox.checked));
   assert.equal(headerCheckbox(container).checked, true);
 });
