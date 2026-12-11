@@ -6,7 +6,27 @@ straight away. A fixed bug names the regression test that covers it.
 
 ## Open
 
-_None._
+### B-015: `ws` advisory in the development dependency tree
+
+**Description.** `npm audit` reports a high severity advisory,
+GHSA-37g9-w4hg-h9qr, for `ws` 8.0.0 to 8.22.2: unbounded automatic pong
+responses can exhaust memory. `ws` is a transitive dependency of
+`@happy-dom/global-registrator`, so it is development only and is never shipped
+with the static app. `npm audit --omit=dev` reports no vulnerabilities, and the
+tests do not open WebSocket connections.
+
+**Steps to reproduce.** Run `npm audit` on the branch that adds Prettier
+(2026-12-11). It reports one high severity vulnerability in `node_modules/ws`.
+
+**Severity.** Low. Nothing in `src/` or the deployed site uses `ws`, and no test
+starts a WebSocket server.
+
+**Where.** Transitive under `node_modules/@happy-dom/global-registrator`, in the
+development dependency tree.
+
+**Status.** Open. `npm audit fix` offers a fix; it was left out of Part 1 so the
+Prettier change stayed reviewable. Decide whether to take it in a follow-up
+part or leave it until happy-dom updates its range.
 
 ## Fixed
 
