@@ -179,16 +179,20 @@ happy-dom, so browser modules import cleanly; the backend harness loads the
 `.gs` files into a Node `vm`.
 
 Run it with `npm install` once and then `npm test` (Node 22.6 or later);
-`npm run test:watch` re-runs on change. The tests need no browser and no
-backend. They are development only: nothing in `src/` imports `tests/` or
-`node_modules/`, and the app still has no build step. There is no test CI, by
-choice (see `AGENTS.md` section 10).
+`npm run test:watch` re-runs on change, and `npm run check` runs the tests and
+the format check together. The tests need no browser and no backend. They are
+development only: nothing in `src/` imports `tests/` or `node_modules/`, and
+the app still has no build step. CI runs the same commands on every pull
+request and every push to `main` (see Deployment).
 
 ## Deployment and configuration
 
-- Pushing to `main` triggers [`sync.yml`](.github/workflows/sync.yml), which
-  force-pushes `main` to `UMHC/umhc-treasury`; that is the deployment step. It
-  runs no tests, so commits to `main` must not carry `[skip ci]` (D-002).
+- Pushing to `main` triggers [`ci.yml`](.github/workflows/ci.yml). The `Verify`
+  job runs the tests and the format check; only if it passes does the `sync`
+  job force-push `main` to `UMHC/umhc-treasury`, which is the deployment step.
+  The mirror runs only on a push to `main` from `LucasHolik/umhc-treasurer`, so
+  commits must not carry `[skip ci]` (D-024). Branch protection on `main`
+  requires the `Verify` check.
 - Frontend changes need only a push. Backend changes need the changed `.gs`
   files pasted into the Apps Script editor and the web app redeployed; editing
   the existing deployment keeps the URL.

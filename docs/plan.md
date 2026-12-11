@@ -91,14 +91,18 @@ a fork; `.github/workflows/sync.yml` is gone; the force-push behaviour and
 
 **Existing tests affected.** None.
 
-**Status.** todo.
+**Status.** done. Approved by the reviewer on 2026-12-11: YAML parses, the
+structure and security conditions hold, and Prettier, the suite and the
+deployment behaviour are unchanged. The reviewer also flagged that
+`ARCHITECTURE.md` still described the old workflow; that is corrected in this
+part's documentation update.
 
 ### Phase-level steps (overseer, after both parts are approved)
 
 - Update `AGENTS.md` section 3 and section 10: a test workflow now exists,
   `[skip ci]` must not be used, and the CI commands are documented.
-- Update `README.md` only if the user-facing development workflow it describes
-  changes.
+- Update `ARCHITECTURE.md` (tests and deployment), `README.md` (development
+  commands) and `user-scripts/` if a command changed.
 - Enable branch protection on `main` requiring the `verify` check (approved by
   the user, D-024), and record the exact protection in `docs/decisions.md`.
 - Push the branch, confirm the pull request run, then ask before merging.
