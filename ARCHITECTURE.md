@@ -79,7 +79,14 @@ its own module, `transactions.suggestions-modal.js`.
 
 [`src/shared/`](src/shared/) holds the reusable pieces: `SortableTable`,
 `ModalComponent`, `TagSelector` (with `show`, `toggle`, `close`, outside-click/tap dismissal, optional past-tags toggle and close callback),
-`LoaderComponent`, `MobileDataCard`, `MobileDisclosure` and `withSearchInputAttributes`.
+`LoaderComponent`, `MobileDataCard`, `MobileDisclosure`, `withSearchInputAttributes`
+and `bindCheckboxRange`. The last one adds Shift+click range selection to one
+group of checkboxes: boxes opt in with `data-select-id`, the current DOM order
+is the range order, the anchor survives a re-render, and the callback receives
+the enabled ids between the anchor and the click plus the state to apply
+(D-023). `SortableTable` uses it for row selection, normalises selection ids to
+strings and exposes `getSelectedRows()`, `clearSelection()` and
+`onSelectionChange(selectedIds)`.
 There is no component framework; these are plain classes and functions.
 
 ### Backend

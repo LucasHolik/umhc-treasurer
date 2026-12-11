@@ -953,3 +953,102 @@ detached login control references.
 **Status.** Handled in `LoginComponent.syncStatusAndControls()`,
 `handleLogin()`, and `renderSetup()`. Tested in
 `tests/features/login/login.component.test.js`.
+
+## Checkbox range selection
+
+### E-081: Shift+click after the list has been sorted
+
+**Situation.** The user clicks a row checkbox, sorts the table, then
+Shift-clicks another row checkbox.
+
+**Expected.** The range follows the current visible order, not the order at the
+first click.
+
+**Status.** Handled (`tests/shared/checkbox-range.test.js` and
+`tests/shared/sortable-table.component.test.js`). Tests: "Shift+click calls
+onRange with the inclusive range in DOM order", "Shift-click across sorted rows
+selects the visible range and fires onSelectionChange once".
+
+### E-082: The anchor row leaves the list before the Shift click
+
+**Situation.** The anchor row is filtered out, deleted by a reload, or becomes
+disabled before the user Shift-clicks.
+
+**Expected.** Treat the Shift click as a plain click, toggle only that box, and
+make it the new anchor, rather than ranging from a row that is no longer there.
+
+**Status.** Handled (`tests/shared/checkbox-range.test.js`). Test: "Shift+click
+without an anchor or with an anchor no longer in the DOM behaves like a plain
+click".
+
+### E-083: A disabled box sits inside or at the end of a range
+
+**Situation.** The AI review dialog has ticks that cannot be selected, and a
+Shift+click spans them.
+
+**Expected.** The range skips disabled boxes, and a disabled box cannot be the
+anchor or the Shift-click target.
+
+**Status.** Handled by the binder (`tests/shared/checkbox-range.test.js`). Test:
+"disabled boxes are omitted from a range and cannot be an anchor or a target".
+The review dialog itself is wired in Part 3.
+
+### E-084: The range reaches a Select All checkbox
+
+**Situation.** A group has a Select All box between or beside the row boxes and
+a Shift+click spans it.
+
+**Expected.** Select All is never part of a range; clicking it resets the
+anchor instead.
+
+**Status.** Handled (`tests/shared/checkbox-range.test.js`). Test: "a checkbox
+without data-select-id resets the anchor and is ignored". SortableTable's
+Select All also resets the anchor explicitly
+(`tests/shared/sortable-table.component.test.js`, "Select All selects every row,
+clears them and resets the anchor").
+
+### E-085: The browser restores the clicked checkbox after the cancelled click
+
+**Situation.** The binder cancels the browser's own toggle so it can apply the
+range itself. A browser restores the clicked box's previous checked state after
+the click finishes.
+
+**Expected.** The clicked box ends up showing the state the range applied.
+
+**Status.** Handled by re-applying the state in a microtask
+(`tests/shared/checkbox-range.test.js`, "the clicked box keeps the state the
+range applied after the cancelled click").
+
+### E-086: A checkbox stops the click from propagating
+
+**Situation.** SortableTable and the mobile cards call `stopPropagation()` in
+their checkbox click handlers.
+
+**Expected.** Range selection still sees the click.
+
+**Status.** Handled by delegating in the capture phase
+(`tests/shared/checkbox-range.test.js` and the desktop selection test in
+`tests/features/transactions/transactions.component.test.js`).
+
+### E-087: A row or card is selected by clicking outside its checkbox
+
+**Situation.** The user selects a desktop row or mobile card by clicking the
+row or card, then Shift-clicks a checkbox.
+
+**Expected.** The last row or card click becomes the range anchor.
+
+**Status.** Not handled. The binder only observes checkbox clicks, so the range
+falls back to the last checkbox click or to a plain click. Low, because the
+requested gesture is clicking the checkboxes themselves.
+
+### E-088: Mobile Select All Visible, Clear, or leaving selection mode leaves a stale anchor
+
+**Situation.** The user selects a range, then presses Select All Visible or
+Clear in the mobile selection bar, or leaves selection mode, and later
+Shift-clicks a checkbox.
+
+**Expected.** The anchor is cleared so the next Shift+click is a plain click.
+
+**Status.** Not handled for the mobile bar and for the mobile binder on leaving
+selection mode. `SortableTable.clearSelection()` resets its own anchor, but the
+mobile binder is separate. Low.

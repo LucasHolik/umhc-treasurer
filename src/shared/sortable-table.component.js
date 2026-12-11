@@ -4,6 +4,7 @@ import {
   formatDateForInput,
 } from "../core/utils.js";
 import { el, clear } from "../core/dom.js";
+import { bindCheckboxRange } from "./checkbox-range.js";
 
 function dateSortKey(val) {
   const d = parseDate(val);
@@ -73,9 +74,12 @@ export default class SortableTable {
 
   update(data) {
     this.data = [...data];
+    this.selectedRows = new Set(Array.from(this.selectedRows).map(String));
 
     // Remove selections for rows that no longer exist in the data
-    const currentIds = new Set(this.data.map((item) => item[this.rowIdField]));
+    const currentIds = new Set(
+      this.data.map((item) => String(item[this.rowIdField])),
+    );
     const initialSelectionSize = this.selectedRows.size;
     this.selectedRows.forEach((id) => {
       if (!currentIds.has(id)) {
@@ -95,6 +99,12 @@ export default class SortableTable {
   }
 
   render() {
+    if (this.enableSelection && !this.checkboxRange) {
+      this.checkboxRange = bindCheckboxRange(this.container, {
+        onRange: (ids, checked) => this.handleRangeSelection(ids, checked),
+      });
+    }
+
     clear(this.container);
     const table = el("table", { className: "sortable-table section-table" });
 
@@ -112,7 +122,9 @@ export default class SortableTable {
       // Check if all visible rows are selected
       const allSelected =
         this.data.length > 0 &&
-        this.data.every((item) => this.selectedRows.has(item[this.rowIdField]));
+        this.data.every((item) =>
+          this.selectedRows.has(String(item[this.rowIdField])),
+        );
       checkbox.checked = allSelected;
 
       headerRow.appendChild(el("th", { style: { width: "40px" } }, checkbox));
@@ -184,12 +196,13 @@ export default class SortableTable {
         }
 
         if (this.enableSelection) {
+          const rowId = String(item[this.rowIdField]);
           const checkbox = el("input", {
             type: "checkbox",
             "aria-label": "Select row",
-            checked: this.selectedRows.has(item[this.rowIdField]),
-            onchange: (e) =>
-              this.handleRowSelect(item[this.rowIdField], e.target.checked),
+            "data-select-id": rowId,
+            checked: this.selectedRows.has(rowId),
+            onchange: (e) => this.handleRowSelect(rowId, e.target.checked),
             onclick: (e) => e.stopPropagation(),
           });
 
@@ -199,9 +212,9 @@ export default class SortableTable {
           row.setAttribute("tabindex", "0");
 
           const toggleRow = (e) => {
-            const newState = !this.selectedRows.has(item[this.rowIdField]);
+            const newState = !this.selectedRows.has(rowId);
             checkbox.checked = newState;
-            this.handleRowSelect(item[this.rowIdField], newState);
+            this.handleRowSelect(rowId, newState);
 
             if (this.onRowClick) {
               this.onRowClick(item, e);
@@ -297,18 +310,22 @@ export default class SortableTable {
 
   handleSelectAll(checked) {
     if (checked) {
-      this.data.forEach((item) => this.selectedRows.add(item[this.rowIdField]));
+      this.data.forEach((item) =>
+        this.selectedRows.add(String(item[this.rowIdField])),
+      );
     } else {
       this.selectedRows.clear();
     }
+    if (this.checkboxRange) this.checkboxRange.resetAnchor();
     if (this.onSelectionChange)
       this.onSelectionChange(Array.from(this.selectedRows));
     this.render();
   }
 
   handleRowSelect(id, checked) {
-    if (checked) this.selectedRows.add(id);
-    else this.selectedRows.delete(id);
+    const rowId = String(id);
+    if (checked) this.selectedRows.add(rowId);
+    else this.selectedRows.delete(rowId);
     if (this.onSelectionChange)
       this.onSelectionChange(Array.from(this.selectedRows));
 
@@ -319,16 +336,54 @@ export default class SortableTable {
     if (headerCheckbox) {
       headerCheckbox.checked =
         this.data.length > 0 &&
-        this.data.every((item) => this.selectedRows.has(item[this.rowIdField]));
+        this.data.every((item) =>
+          this.selectedRows.has(String(item[this.rowIdField])),
+        );
+    }
+  }
+
+  /**
+   * Applies a Shift+click range to the selection, reports it once, and syncs
+   * the visible checkboxes without re-rendering the table.
+   * @param {string[]} ids
+   * @param {boolean} checked
+   */
+  handleRangeSelection(ids, checked) {
+    ids.forEach((id) => {
+      const rowId = String(id);
+      if (checked) this.selectedRows.add(rowId);
+      else this.selectedRows.delete(rowId);
+    });
+
+    if (this.onSelectionChange) {
+      this.onSelectionChange(Array.from(this.selectedRows));
+    }
+
+    this.container
+      .querySelectorAll('tbody input[type="checkbox"][data-select-id]')
+      .forEach((checkbox) => {
+        checkbox.checked = this.selectedRows.has(checkbox.dataset.selectId);
+      });
+
+    const headerCheckbox = this.container.querySelector(
+      'thead input[type="checkbox"]',
+    );
+    if (headerCheckbox) {
+      headerCheckbox.checked =
+        this.data.length > 0 &&
+        this.data.every((item) =>
+          this.selectedRows.has(String(item[this.rowIdField])),
+        );
     }
   }
 
   getSelectedRows() {
-    return Array.from(this.selectedRows);
+    return Array.from(this.selectedRows).map(String);
   }
 
   clearSelection() {
     this.selectedRows.clear();
+    if (this.checkboxRange) this.checkboxRange.resetAnchor();
     if (this.onSelectionChange) {
       this.onSelectionChange(Array.from(this.selectedRows));
     }
@@ -336,6 +391,10 @@ export default class SortableTable {
   }
 
   destroy() {
+    if (this.checkboxRange) {
+      this.checkboxRange.destroy();
+      this.checkboxRange = null;
+    }
     clear(this.container);
     this.data = [];
     this.columns = [];
