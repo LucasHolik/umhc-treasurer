@@ -68,6 +68,8 @@ python3 -m http.server
 npx serve .
 ```
 
+Or use the helper script, which serves the root on the same port: `user-scripts/serve.sh` on macOS or Linux, `user-scripts/serve.bat` on Windows.
+
 Open your browser to `http://localhost:8000`.
 
 The interface is responsive and supports both desktop and phone-sized screens when served locally.
@@ -81,7 +83,7 @@ npm install   # once
 npm test
 ```
 
-The suite runs in Node 22.6 or later and needs no browser, Google account or backend. Formatting is checked with `npm run format:check`.
+The suite runs in Node 22.6 or later and needs no browser, Google account or backend. Formatting is checked with `npm run format:check`. `user-scripts/install.sh` and `user-scripts/test.sh` (or the `.bat` versions) run the install and the tests too.
 
 See [AGENTS.md](AGENTS.md) for the workflow, design and testing rules.
 
