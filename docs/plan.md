@@ -5,6 +5,10 @@ Detailed plan for the current phase only. The grand plan is in
 
 ## Phase 7: Standard multi-select checkbox interactions
 
+All three parts are done and approved. Pull request #24 is open and awaits the
+user's merge permission; the phase is retired to `completed_plan.md` after it
+merges.
+
 Goal: every group of checkboxes in the app behaves like a normal desktop list.
 A plain click toggles one box, Ctrl/Cmd+click toggles one box without clearing
 the others, and Shift+click applies the clicked box's new checked state to every
