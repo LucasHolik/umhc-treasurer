@@ -12,21 +12,23 @@ Sessions end, contexts get compacted and containers get reclaimed, so work must 
 
 - **On start**, read `docs/plan.md` to find the current phase and any part marked `in progress`, check the current branch and `git status`, and skim `README.md`, `ARCHITECTURE.md` and the open entries in `docs/decisions.md` and `docs/bugs.md`. Pick up where the last session left off rather than starting again.
 - **The planning files are the memory.** Keep each part's status in `docs/plan.md` current at all times, and note anything a successor would need (for example "attempt 2 of 3, reviewer flagged X") under the part.
+- **Session cap (context hygiene).** After completing **three parts** of `docs/plan.md` in one session, update all the documentation, commit, push, and stop to ask the user to clear or reset the session before carrying on.
 - **Commit and push often.** Push at least after every approved part. In a cloud session, anything not pushed is lost when the session ends.
 
 ## 1. Roles
 
 ### The overseer (the main agent the user talks to)
 
-- Owns planning, coordination, documentation and git.
+- Owns planning, coordination, documentation, `user-scripts/` and git.
 - May commit, push and open PRs without asking.
 - **Must not merge a PR without the user's explicit permission.** The user decides when work lands on the default branch. A reviewer's APPROVED, a green test run, or permission given for an earlier merge is not permission for this one (section 7).
 - Does **not** write feature code or tests itself. All code changes go through the implement/review loop (section 4).
-- May edit the project and planning files directly: `README.md`, `ARCHITECTURE.md` and everything in `docs/` (section 5).
+- May edit the project and planning files directly: `README.md`, `ARCHITECTURE.md`, `user-scripts/*` and everything in `docs/` (section 5).
 - Keeps its own context lean. Broad codebase searches, large file reads and investigations go to subagents, which report back summaries. The overseer works from those summaries and the planning files, so it does not lose track over long phases.
 
 ### Subagents
 
+- **Model routing.** Where the harness can select a subagent model and a lower tier is available, run implementer and reviewer subagents **one model tier below** the main agent at the same high effort level. Use the main agent's tier for a part flagged as especially complex or architectural in `docs/plan.md`, and for any retry after a rejected attempt. Where subagents inherit the session model automatically, run them on the active model without trying to pass unavailable model ids.
 - **Implementer**: builds one part of `docs/plan.md`, including its tests.
 - **Reviewer**: a separate, fresh subagent that checks the implementer's work. It never reviews its own code and never fixes code itself; it only reports.
 
@@ -68,13 +70,14 @@ Prefer modules with a **small, simple interface** that hide a **large amount of 
 - Bug fixes must include a new test that fails without the fix.
 - Run the full test suite, not just new tests, before any part is considered done. Run `npm test` locally before every commit and PR.
 - Linting, formatting and type checks (whichever the project uses, see section 10) must also pass before a part is done. Treat their failures like test failures.
+- **Keep tool output quiet.** Use the terse or quiet commands from section 10 so that a passing run does not flood the context. If a test or build command prints more than 50 lines, redirect it to a temporary log file and inspect only the failure summary (`tail -n 50`).
 
 ### Run tests locally, not on CI
 
 GitHub Actions minutes are limited, so tests run on the machine the agent is working on, not on CI.
 
 - Do not add, enable or extend CI workflows unless the user explicitly asks.
-- If a repo already has CI that runs on push or on pull requests, add `[skip ci]` to commit messages unless the user has asked for a CI run.
+- If a repo already has CI that runs on push or on pull requests, add `[skip ci]` to commit messages unless the user has asked for a CI run. Commits destined for `main` in this repository are the exception (section 10).
 - "Tests pass" means they pass locally. Say in the report where they were run (for example "macOS, local" or "Linux cloud container").
 
 ### Test platforms
@@ -93,46 +96,56 @@ Agents may also be running in a Linux cloud container with no GPU.
 
 ## 4. The implement/review loop
 
+If the harness does not provide named `implementer` and `reviewer` subagents, spawn a fresh general-purpose subagent for the implementer and a fresh read-only subagent for the reviewer, and state the read-only rule in the reviewer's prompt.
+
 For every part in `docs/plan.md`:
 
 0. **Check the baseline.** Before starting, run the test suite on the current branch. If anything already fails, record it in `docs/bugs.md` and tell the user, so pre-existing failures are not blamed on the new part, and the implementer is not tempted to "fix" tests to get a green run.
-1. **Brief the implementer.** Give it: the part's section of `docs/plan.md`, the relevant excerpt of `ARCHITECTURE.md`, the files it is expected to touch, the relevant entries from `docs/decisions.md`, `docs/bugs.md` and `docs/edge_cases.md`, and the rules in sections 2, 3 and 10 of this file.
-2. **Implementer** builds the part and its tests, runs the full test suite, and reports:
-   - What it changed.
-   - Any decisions it had to make that the plan did not cover. It makes only obvious ones; a non-obvious decision means it stops and reports instead of guessing.
+1. **Brief the implementer.** Point it at the part in `docs/plan.md`, the relevant sections of `ARCHITECTURE.md`, the files it is expected to touch, the relevant entries in `docs/decisions.md`, `docs/bugs.md` and `docs/edge_cases.md`, and the rules in sections 2, 3 and 10 of this file. It can read the files itself, so point at them rather than pasting their contents.
+2. **Implementer** builds the part and its tests, runs the full test suite, linting, formatting and type checks, and returns a **terse** report containing only:
+   - Any non-obvious decision it had to make that the plan did not cover. It makes only obvious ones; a non-obvious decision means it stops and reports instead of guessing.
    - Any bugs or edge cases it discovered, whether or not it handled them.
-3. **Brief a fresh reviewer.** Give it: the same part of `docs/plan.md`, the diff, the implementer's report, and this file. The reviewer checks:
-   - The part's acceptance criteria are met.
+   - Where the tests were run (for example "macOS, local").
+
+   The diff shows what changed, so the report does not summarise the code.
+
+3. **Brief a fresh reviewer.** Give it the part heading in `docs/plan.md` and the implementer's terse report, and tell it to read this file and run `git diff` itself. The reviewer checks:
+   - The part's acceptance criteria are met, and nothing outside the part's scope was changed.
    - Tests exist for the new behaviour, are meaningful, and pass, along with linting, formatting and type checks.
    - No existing test was modified unless `docs/plan.md` explicitly sanctions it.
    - Platform- or hardware-specific code and tests follow the rules in section 3.
    - No secrets, credentials or local config files are in the diff.
    - Any new dependency has a closed entry in `docs/decisions.md`.
    - The code follows the design philosophy (deep modules, clean interfaces, room for expansion).
-   - Nothing outside the part's scope was changed.
    - Edge cases listed in `docs/edge_cases.md` for this area are handled and tested.
    - Any significant choice in the code is either in `docs/decisions.md` or listed in the implementer's report.
-     The reviewer returns either **APPROVED** or **CHANGES REQUIRED** with a concrete list of issues, plus any bugs or edge cases it spotted.
-4. **If changes are required**, send the reviewer's findings back to an implementer and repeat steps 2 to 3.
+
+   The reviewer answers **APPROVED** on its own when everything passes, with a one-line note only for a newly spotted edge case or bug. Otherwise it answers **CHANGES REQUIRED** with a concise bullet list of issues.
+
+4. **If changes are required**, brief a fresh implementer with the reviewer's bullet list and the current diff, then repeat steps 2 and 3. Upgrade it to the main agent's model tier where model routing applies.
 5. **Maximum three implementation attempts in total** (the first attempt plus two retries). If the third attempt is still rejected, stop, do not merge, and report to the user with: what was attempted, the reviewer's outstanding findings, and a suggested way forward. Then wait.
-6. **On approval**, the overseer updates `ARCHITECTURE.md`, `docs/decisions.md`, `docs/bugs.md` and `docs/edge_cases.md` from the implementer's and reviewer's reports, ticks the part off in `docs/plan.md`, commits, pushes, and moves to the next part.
+6. **On approval**, the overseer updates `ARCHITECTURE.md`, `docs/decisions.md`, `docs/bugs.md`, `docs/edge_cases.md` and `user-scripts/` from the implementer's and reviewer's reports, ticks the part off in `docs/plan.md`, commits, pushes, and moves to the next part, respecting the three-part session cap in section 0.
 
 Retries on the same part should go to a fresh implementer, briefed with the reviewer's findings and the current diff, rather than relying on the previous one's context.
 
 ## 5. Project and planning files
 
-Of the files this document describes, only four live in the repository root: `README.md`, `AGENTS.md`, `CLAUDE.md` and `ARCHITECTURE.md`. The rest go in `docs/`. This is about documentation only; source code, config and build files go wherever the project's tooling expects. Use exactly these names and locations, and never create these files anywhere else.
+Of the files this document describes, only four live in the repository root: `README.md`, `AGENTS.md`, `CLAUDE.md` and `ARCHITECTURE.md`. The rest go in `docs/`, apart from the helper scripts in `user-scripts/`. This is about documentation only; source code, config and build files go wherever the project's tooling expects. Use exactly these names and locations, and never create these files anywhere else.
 
-| File                     | Purpose                                                  | Who edits it                                                          |
-| ------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------- |
-| `README.md`              | What the project is, as it stands now                    | Overseer, when the project's purpose or user-facing behaviour changes |
-| `docs/rough_plan.md`     | The grand plan: the end goal and the phases to get there | Overseer, with user agreement on direction changes                    |
-| `docs/plan.md`           | Detailed plan for the **current phase only**             | Overseer                                                              |
-| `docs/completed_plan.md` | Condensed record of every finished phase                 | Overseer (append only)                                                |
-| `ARCHITECTURE.md`        | Map of the codebase as it is now                         | Overseer, after each approved part                                    |
-| `docs/decisions.md`      | Open and closed design and code decisions                | Overseer; non-obvious decisions are closed by the user                |
-| `docs/bugs.md`           | Known bugs, open and fixed                               | Overseer, whenever a bug is found or fixed                            |
-| `docs/edge_cases.md`     | Known edge cases and how they are handled                | Overseer, whenever one is found or handled                            |
+Read `docs/TEMPLATES.md` before creating or updating any of these files, and follow its structure.
+
+| File                     | Purpose                                                   | Who edits it                                                          |
+| ------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------- |
+| `README.md`              | What the project is, as it stands now                     | Overseer, when the project's purpose or user-facing behaviour changes |
+| `docs/rough_plan.md`     | The grand plan: the end goal and the phases to get there  | Overseer, with user agreement on direction changes                    |
+| `docs/plan.md`           | Detailed plan for the **current phase only**              | Overseer                                                              |
+| `docs/completed_plan.md` | Condensed record of every finished phase                  | Overseer (append only)                                                |
+| `ARCHITECTURE.md`        | Map of the codebase as it is now                          | Overseer, after each approved part                                    |
+| `docs/decisions.md`      | Open and closed design and code decisions                 | Overseer; non-obvious decisions are closed by the user                |
+| `docs/bugs.md`           | Known bugs, open and fixed                                | Overseer, whenever a bug is found or fixed                            |
+| `docs/edge_cases.md`     | Known edge cases and how they are handled                 | Overseer, whenever one is found or handled                            |
+| `docs/TEMPLATES.md`      | Exact structure for each of these files                   | Overseer, when a template needs clarifying                            |
+| `user-scripts/`          | `.sh` and `.bat` helpers for install, serve, test, format | Overseer, kept current with the build, run and test commands          |
 
 These files are only useful if they are current. Updating them is part of finishing a part, not an optional extra. If code and these files disagree, the code is the truth: fix the file, and tell the user if the disagreement reveals a bug.
 
@@ -155,6 +168,7 @@ These files are only useful if they are current. Updating them is part of finish
 - Covers one phase from `docs/rough_plan.md` at a time.
 - Splits the phase into numbered **parts**. Each part should be small enough that a subagent can build it in one go without mistakes, but large enough that the phase is not drowned in tiny steps. A good rule of thumb: one coherent change, reviewable as a single diff.
 - Each part must be detailed enough to implement from directly, and includes:
+  - **Complexity**: `standard` or `high`. A `high` part uses the main agent's model tier (section 1).
   - **Goal**: what this part achieves.
   - **Changes**: files and modules to create or modify, and the interfaces (function signatures, types) to add or change.
   - **Tests**: what must be tested, including edge cases.
@@ -196,9 +210,15 @@ These files are only useful if they are current. Updating them is part of finish
 - Each entry has: an ID (`E-001`), the situation, the expected behaviour, and its status: `handled` (with the test that covers it), `not handled`, or `needs decision` (with a link to the open entry in `docs/decisions.md`).
 - Planning a part in `docs/plan.md` should start by checking this file for the area being changed, and the part's tests should cover the relevant entries.
 
+### `docs/TEMPLATES.md`
+
+- Holds the exact structure of each planning file and of `ARCHITECTURE.md` and the README.
+- Read it before creating or updating one of them; do not invent a different shape.
+- Kept brief. It is a reference, not a second copy of the instructions in this file.
+
 ## 6. Phase lifecycle
 
-1. **Plan the phase**: break the next phase of `docs/rough_plan.md` into parts in `docs/plan.md`.
+1. **Plan the phase.** Run the full test suite once as a phase baseline, recording any pre-existing failures in `docs/bugs.md`, then break the next phase of `docs/rough_plan.md` into parts in `docs/plan.md`, flagging any especially complex part as `high` for model routing.
 2. **Build it**: run the implement/review loop (section 4) for each part, in order.
 3. **Retire it**: condense the phase into `docs/completed_plan.md`, clear `docs/plan.md`, and update `README.md` if what the project does has changed.
 4. **Re-check the grand plan**: before planning the next phase, compare `docs/rough_plan.md` against the actual codebase and `ARCHITECTURE.md`. Update it where it has drifted (completed phases, changed assumptions, new knowledge). Tell the user about any change to direction or scope; minor wording or status updates need no approval. At the same time, review `docs/decisions.md`, `docs/bugs.md` and `docs/edge_cases.md`: close out anything resolved, and decide with the user whether open bugs or decisions belong in the next phase.
@@ -212,7 +232,7 @@ If any of these files do not exist yet, create them. In a new repository, ask th
 - Commit after each approved part, with a message that names the phase and part, e.g. `Phase 2, part 3: add retry logic to fetch client`. Add `[skip ci]` where section 3 says to.
 - Open a PR when a phase (or a self-contained group of parts) is complete. The PR description summarises the parts, links to the plan, and says where the tests were run.
 - **Never merge a PR without the user's explicit permission.** Merging is the user's decision, not the agent's. When a PR is ready, report that it is ready and ask; merge only that PR, only after a clear yes, and only once. Nothing else counts as permission: not a reviewer's APPROVED, not a passing test run, not the user having asked for the PR to be opened, and not permission given for an earlier PR. If the user's answer is unclear, ask again rather than assuming.
-- A PR is ready to ask about only when the full test suite, linting and type checks pass locally and every part has been approved by a reviewer. Those checks are what makes a PR ready, not permission to merge it. Do not wait for, or trigger, CI unless the user has asked for it.
+- A PR is ready to ask about only when the full test suite, formatting and type checks pass locally and every part has been approved by a reviewer. Those checks are what makes a PR ready, not permission to merge it. Do not wait for, or trigger, CI unless the user has asked for it.
 - Never force-push to the default branch or rewrite shared history.
 
 ### Secrets
@@ -253,12 +273,13 @@ Keep it short. The detail lives in the planning files; the report should point t
 - **What it is**: A browser app for the UMHC treasurer: dashboard, transactions, tags, analysis and Excel import for the club's accounts. The frontend is static, the API is Google Apps Script and the database is a Google Sheet. The full description lives in `README.md`.
 - **Language and framework**: Vanilla JavaScript (ES modules), no framework and no build step; plain CSS. Backend: Google Apps Script (V8). No TypeScript. Tests: Node's built-in test runner with happy-dom, development only.
 - **Target platforms**: Web. Current Chrome, Edge, Firefox and Safari on desktop, and Chrome on Android and Safari on iOS (about Safari 14.1 and later). Tests run under Node 22.6 or later on macOS (Apple Silicon), Windows 11 and Linux; interface checks are manual in a browser. No GPU or hardware-specific tests (D-008).
-- **Install dependencies**: `npm install` (development only: `@happy-dom/global-registrator`; the app has no runtime dependencies).
-- **Run tests**: `npm test` (the full suite, no browser or backend). `npm run test:watch` re-runs on change.
-- **Run slow or hardware-specific tests**: None. The suite takes under a second.
-- **Lint and format**: `npm run format:check` to check, `npm run format` to write (Prettier 3). There is no linter.
+- **Install dependencies**: `npm install` (development only: `@happy-dom/global-registrator`; the app has no runtime dependencies). `user-scripts/install.sh` or `install.bat` does the same.
+- **Run tests**: `npm test` (the full suite, no browser or backend; it prints only the summary, so no extra quiet flag is needed). `npm run test:watch` re-runs on change. `user-scripts/test.sh` or `test.bat` runs it too.
+- **Run slow or hardware-specific tests**: None. The suite takes about a second.
+- **Lint and format**: `npm run format:check` to check, `npm run format` to write (Prettier 3). There is no linter. `user-scripts/format.sh` or `format.bat` writes the formatting.
 - **Type check**: None. Plain JavaScript with JSDoc comments only.
-- **Build or run**: No build step. Serve the repository root over HTTP, for example `python3 -m http.server`, then open `http://localhost:8000`. `npm start` only prints a message. `file://` will not work because of ES modules, and a plain HTTP address on the local network will not work because `crypto.subtle` needs a secure context (HTTPS or localhost).
+- **Build or run**: There is no build step. Serve the repository root over HTTP, for example `python3 -m http.server`, then open `http://localhost:8000`. `user-scripts/serve.sh` or `serve.bat` does this. `npm start` only prints a message. `file://` will not work because of ES modules, and a plain HTTP address on the local network will not work because `crypto.subtle` needs a secure context (HTTPS or localhost).
+- **User scripts**: `user-scripts/install.sh` and `install.bat` run `npm install`; `serve.sh` and `serve.bat` serve the root at `http://localhost:8000`; `test.sh` and `test.bat` run `npm test`; `format.sh` and `format.bat` run `npm run format`. Keep both platforms in step when a command changes.
 - **Anything unusual**: Google Apps Script changes need the changed `.gs` files pasted into the editor and the web app redeployed; the app needs a script URL and passkey to log in, but the tests do not. Requests are JSONP and signed with HMAC-SHA256. Tests and their dependencies are development only: nothing in `src/` imports `tests/` or `node_modules/`. The `npm test` script needs Node 22.6 or later: Node 20 does not expand the quoted glob, and Node 22.0 to 22.5 fail three debounce tests in the mock timers. With `node --test tests/`, the suite itself also passes on Node 20. There is no test CI by choice, so run `npm test` locally. Commits to `main` must not carry `[skip ci]`, because the only workflow mirrors `main` to `UMHC/umhc-treasury` and there is no test job to skip (D-002). `src/lib/` is vendored and not formatted; generated `.archify/` output is not formatted either (D-005).
 
 ### 10.1 Layering and code rules
