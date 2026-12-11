@@ -589,33 +589,3 @@ existing tag while letting the user correct AI proposals and finish tagging all
 selected rows in one pass. Confirmed by the user on 2026-11-17.
 
 **Decided by.** User, 2026-11-17. Amends D-021.
-
-### D-023: Re-apply the agent setup template to the existing workflow
-
-**Question.** `AGENTS_SETUP.md` supplies a newer version of the agent workflow.
-`AGENTS.md` already exists and is fuller. How should the two be combined?
-
-**Context.** The repository adopted an earlier version of the workflow in D-001
-and has since added project-specific sections (layering rules, known debt, test
-style) and decisions such as D-002. The setup file says to merge rather than
-overwrite, and to ask the user about any conflict.
-
-**Options.** (a) Replace `AGENTS.md` with the template. (b) Keep `AGENTS.md` as
-it is and ignore the setup. (c) Merge the template into the existing file,
-keeping the repository-specific detail and adding the new process rules.
-
-**Choice.** Option (c). Added the three-part session cap, subagent model
-routing, terse implementer and reviewer reports, the harness fallback for
-general subagents, quiet tool output, `docs/TEMPLATES.md` and `user-scripts/`,
-the phase-baseline step and the `Complexity` field. Kept the existing detail on
-design, tests, layering and known debt. Kept the rule that a PR is never merged
-without the user's explicit permission; the template's wording that the
-overseer may merge was the only conflict, and the user chose the stricter rule
-on 2026-12-11.
-
-**Reason.** The repository-specific sections describe how this codebase actually
-works and would be lost in a straight replacement, while the template's new
-rules are useful additions. The stricter merge rule keeps the user in control
-of the default branch.
-
-**Decided by.** User for the merge rule; overseer for the merge, 2026-12-11.
