@@ -75,14 +75,13 @@ analysis filters and trip-type expansion, the Tags, Add Trip type filter, and
 the AI review ticks. Standalone toggles stay as they are. The full suite has
 506 tests and passes locally, and formatting is clean.
 
-### Phase 8: CI testing and gated deployment (in progress)
+### Phase 8: CI testing and gated deployment (done)
 
-Add a test workflow so that pull requests are checked before they merge and the
-mirror to `UMHC/umhc-treasury` can only run after the test suite and the
-formatting check pass on the pushed commit. Pin the toolchain so CI and local
-run the same Prettier and Node versions, and enable branch protection on `main`
-requiring the check. Definition of done: a pull request shows the `verify`
-check, a failing check blocks the mirror, and the protection is live (D-024,
+Completed in pull request #25. Added a test workflow so that pull requests are
+checked before they merge and the mirror to `UMHC/umhc-treasury` can only run
+after the test suite and the formatting check pass on the pushed commit. Pinned
+the toolchain so CI and local run the same Prettier and Node versions, and
+enabled branch protection on `main` requiring the `Verify` check (D-024,
 D-025).
 
 ### Phase 9 and beyond
