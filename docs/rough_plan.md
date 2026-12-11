@@ -65,17 +65,15 @@ using Script Properties (D-019, D-020), review, edit, clear or manually fill
 All backend and frontend logic, `TagSelector` and review dialog tests pass (423
 tests total).
 
-### Phase 7: Standard multi-select checkbox interactions (in progress)
+### Phase 7: Standard multi-select checkbox interactions (done)
 
-Add the selection behaviour users expect from desktop apps and other websites:
-plain click toggles one box, Ctrl/Cmd+click toggles one box without clearing the
-others, and Shift+click applies the clicked box's state to every enabled box
-between the anchor and the click. Apply it to every group of checkboxes: the
-transactions table and mobile cards, the ledger filters, the analysis filters
-and trip-type expansion, the Tags, Add Trip type filter, and the AI review
-ticks. Standalone toggles stay as they are. Definition of done: the behaviour
-works in every group, each group has tests, and the full suite and formatting
-check pass locally.
+Completed in pull request #24. Plain click toggles one box, Ctrl/Cmd+click
+toggles one box without clearing the others, and Shift+click applies the
+clicked box's state to every enabled box between the anchor and the click. It
+works in the transactions table and mobile cards, the ledger filters, the
+analysis filters and trip-type expansion, the Tags, Add Trip type filter, and
+the AI review ticks. Standalone toggles stay as they are. The full suite has
+506 tests and passes locally, and formatting is clean.
 
 ### Phase 8 and beyond
 
