@@ -169,3 +169,13 @@ Merged in pull request #25. What was built:
 Key decisions: D-024 (one workflow, pull-request checks plus a deployment gate, Ubuntu and Node 22 only) and D-025 (pin Prettier, add `.nvmrc` and `engines`).
 
 Checks: 506 tests pass locally on macOS (Node 26.12.1). The pull request's `Verify` run passed in 16 seconds with no deprecation annotation, and `sync` was skipped on the pull request. Deferred: B-015, and Windows or macOS runners, which local runs continue to cover.
+
+## Phase 9: Clear the `ws` advisory (B-015)
+
+Completed in pull request #26. `npm update ws` moved the development-only
+transitive `ws` from 8.22.0 to 8.23.2 within happy-dom's existing `^8.21.0`
+range, changing `package-lock.json` only. `package.json`, happy-dom and the
+shape of the dependency graph are unchanged, and no `overrides` entry was
+needed. `npm audit` and `npm audit --omit=dev` report zero vulnerabilities,
+`npm ls ws` resolves to a single 8.23.2, and the suite still passes 506 tests.
+B-015 is fixed. Key decision: none beyond B-015; the fix stays lockfile-only.
