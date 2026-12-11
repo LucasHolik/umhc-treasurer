@@ -95,7 +95,10 @@ a fork; `.github/workflows/sync.yml` is gone; the force-push behaviour and
 structure and security conditions hold, and Prettier, the suite and the
 deployment behaviour are unchanged. The reviewer also flagged that
 `ARCHITECTURE.md` still described the old workflow; that is corrected in this
-part's documentation update.
+part's documentation update. After the first green run, GitHub annotated that
+`actions/checkout@v4` and `actions/setup-node@v4` target the deprecated Node 20
+runtime, so both were moved to their current v7 majors and re-reviewed; the v7
+definitions still provide every input used.
 
 ### Phase-level steps (overseer, after both parts are approved)
 
