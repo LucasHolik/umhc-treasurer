@@ -405,3 +405,32 @@ development dependency tree.
 `package-lock.json` only; `package.json` and happy-dom are unchanged. There is
 no regression test for a dependency bump: the check is `npm audit` reporting no
 vulnerabilities, alongside the full suite.
+
+### B-016: A pending trip status or type reorders the Trip/Event tag table
+
+**Description.** With the Trip/Event tag table sorted by Status, cycling a
+trip's status moved it to a new position immediately, because the sort used
+the virtual status map that includes the unsaved queue. The same happened to a
+trip's Type sort value when its Type was changed and not yet saved. Changing
+several statuses made the list jump around on every click.
+
+**Steps to reproduce.** Open Tags, open the Trip/Event tab, click the Status
+column header to sort, then click a status icon. Before the fix, the row moved
+to the position its new status implies before Save was pressed.
+
+**Severity.** Low. The change was still saved correctly; only the order of the
+table moved while editing.
+
+**Where.** `src/features/tags/tags.list.js`, `renderActiveTable`: the Status
+and Type columns sorted the virtual `row.status` and `row.tripType` values.
+
+**Status.** Fixed in Phase 10, part 1. The two columns sort by
+`getCommittedTripSortValues` from `tags.logic.js`, which reads the committed
+maps and resolves a pending rename back to the committed tag name. The cells
+still show pending values. Regression tests in
+`tests/features/tags/tags.list.test.js`: "cycling a status leaves the row in
+place under a Status sort and shows the pending status", "assigning a pending
+Type leaves the row in place under a Type sort and shows the new Type",
+"renaming a trip in edit mode keeps its committed sort value until save",
+"after saving a status and reloading, the committed status drives the order"
+and "after saving a Type and reloading, the committed Type drives the order".

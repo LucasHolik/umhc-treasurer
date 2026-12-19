@@ -18,6 +18,7 @@ This project decouples the User Interface (the website) from the Data (Google Sh
 - **Tagging System:**
   - Robust categorization (Category, Trip/Event, Type).
   - "Smart" relationship mapping (e.g., specific Trips belong to specific Types).
+  - Sorting the Trip/Event table by Status or Type keeps a row in place while its status, type or name change is still pending; the new order applies after saving.
   - **AI Tag Suggestions (optional):** select transactions that are missing a tag and get proposed Trip/Event and Category values from an LLM provider, edit suggestions or pick missing tags manually in the review popup, and apply ticked rows like any other tagging. Nothing is saved without approval, and the feature stays off until a provider key is configured. Editor only.
 - **Analysis:** Visual charts and data tables to track spending trends.
 - **Excel Upload:** Drag-and-drop support for bank statement imports (Excel/CSV).

@@ -728,3 +728,31 @@ Prettier is development only and is not shipped with the static app. The
 `check` script gives local and CI one command to run.
 
 **Decided by.** User, 2026-12-11.
+
+### D-026: Trip/Event sort values come from committed tag data
+
+**Question.** When the Trip/Event tag table is sorted by Status or Type, should
+a pending status, Type or rename change the sort order before it is saved?
+
+**Context.** Status and Type are edited through the tag queue and rendered
+from virtual maps that include pending operations. Sorting those virtual
+values made a row jump on every status click. The user asked for the sort to
+consider what the tag currently is, not what it is being turned into.
+
+**Options.** (a) Sort by the virtual values and accept the movement. (b) Sort
+by the committed values from the store, keeping the cells showing pending
+values, and use the new values after the save reload. (c) Apply pending
+changes only when the sort is chosen, so the order does not change until the
+next sort.
+
+**Choice.** Option (b). The Status and Type columns get their sort values from
+`getCommittedTripSortValues(tagsData, tag, queue)` in `tags.logic.js`. It
+resolves a pending Trip/Event rename back to the committed tag name, so a
+rename also keeps the committed sort value until save. The cells continue to
+render pending values.
+
+**Reason.** It keeps the row stable while a change is being made and reflects
+the saved state as soon as the data reloads. Sorting is not a commitment step,
+so Option (c) would be surprising after a save.
+
+**Decided by.** User, 2026-12-19 (request); implemented in Phase 10, part 1.

@@ -90,7 +90,14 @@ Raised the development-only transitive `ws` dependency from 8.22.0 to 8.23.2
 so that `npm audit` is clean (B-015). The change was lockfile only, `npm audit`
 reports no vulnerabilities, and the suite passes.
 
-### Phase 10 and beyond
+### Phase 10: Trip/Event tag sort stability (done)
+
+Sorting the Trip/Event tag list by Status or Type must not move a row while
+that tag's status or type is being changed and has not been saved. Definition
+of done: the row keeps its position until the change is saved and the data
+reloads, with a regression test.
+
+### Phase 11 and beyond
 
 To be agreed with the user. Backup and restore is dropped (D-016), and the
 stale `origin/test` branch is left in place. Features go here before any code
