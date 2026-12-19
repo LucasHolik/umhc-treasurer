@@ -18,6 +18,7 @@ import {
   getNextTripStatus,
   normaliseTripStatus,
 } from "../../core/trip-status.js";
+import { getCommittedTripSortValues } from "./tags.logic.js";
 
 const STATUS_DESCRIPTIONS = {
   [TRIP_STATUS.ACTIVE]:
@@ -531,6 +532,13 @@ export default class TagsList {
       if (type === "Trip/Event") {
         row.tripType = this.tripTypeMap?.[tag] || "";
         row.status = normaliseTripStatus(tripStatusMap[tag]);
+        const committed = getCommittedTripSortValues(
+          this.tagsData,
+          tag,
+          this.queue,
+        );
+        row.committedStatus = committed.status;
+        row.committedTripType = committed.tripType;
       }
 
       return row;
@@ -570,6 +578,7 @@ export default class TagsList {
         label: statusLabel,
         type: "custom",
         class: "text-center",
+        sortValue: (item) => item.committedStatus,
         render: (item) => {
           const status = normaliseTripStatus(item.status);
           const s = getTripStatusStyle(status);
@@ -601,6 +610,7 @@ export default class TagsList {
         key: "tripType",
         label: "Type",
         type: "custom",
+        sortValue: (item) => item.committedTripType,
         render: (item) => {
           if (!this.canEdit) {
             if (!item.tripType) {

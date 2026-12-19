@@ -1214,3 +1214,33 @@ transactions only".
 
 **Status.** By design (D-023). These controls opt out by not carrying
 `data-select-id`.
+
+## Trip/Event tag sort
+
+### E-102: A pending status, Type or rename while the table is sorted
+
+**Situation.** The Trip/Event tag table is sorted by Status or Type, and the
+user cycles a status, assigns a Type, or renames a trip in edit mode.
+
+**Expected.** The row stays where the committed value put it until the change
+is saved and the tags reload. The cell still shows the pending value
+immediately.
+
+**Status.** Handled (`tests/features/tags/tags.list.test.js`). Tests: "cycling
+a status leaves the row in place under a Status sort and shows the pending
+status", "assigning a pending Type leaves the row in place under a Type sort
+and shows the new Type", "renaming a trip in edit mode keeps its committed
+sort value until save", "after saving a status and reloading, the committed
+status drives the order" and "after saving a Type and reloading, the
+committed Type drives the order".
+
+### E-103: A deleted trip is added again under the same name before save
+
+**Situation.** In edit mode a trip is deleted and then re-added with the same
+name before saving, while the table is sorted by Status or Type.
+
+**Expected.** Ideally the new tag sorts with its new status and no type.
+
+**Status.** Not handled. The committed maps still hold the old name, so the
+sort reuses its old Status and Type until the reload after save. Very narrow;
+see B-016.

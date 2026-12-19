@@ -2,7 +2,7 @@ import {
   filterTransactionsByTimeframe,
   parseAmount,
 } from "../../core/utils.js";
-import { TRIP_STATUS } from "../../core/trip-status.js";
+import { TRIP_STATUS, normaliseTripStatus } from "../../core/trip-status.js";
 
 /**
  * Calculates a "virtual" TripTypeMap by applying pending queue operations
@@ -115,6 +115,41 @@ export const getVirtualTripStatusMap = (originalMap, queue) => {
   });
 
   return virtualMap;
+};
+
+/**
+ * Returns the committed Status and Type of a Trip/Event tag for table sort
+ * keys. Pending status and Type changes are ignored so editing a cell does not
+ * move the row until the saved data reloads. A pending Trip/Event rename is
+ * resolved back to its committed name so renaming a tag keeps its committed
+ * sort value too.
+ *
+ * Exported for the Trip/Event table's sort columns.
+ *
+ * @param {Object} tagsData - Tags data from the store.
+ * @param {string} tag - Trip/Event tag name.
+ * @param {Array} [queue] - Pending tag operations.
+ * @returns {{ status: string, tripType: string }}
+ */
+export const getCommittedTripSortValues = (tagsData, tag, queue = []) => {
+  let committedTag = tag;
+  if (Array.isArray(queue)) {
+    for (let i = queue.length - 1; i >= 0; i -= 1) {
+      const op = queue[i];
+      if (
+        op?.type === "rename" &&
+        op.tagType === "Trip/Event" &&
+        op.newValue === committedTag
+      ) {
+        committedTag = op.oldValue;
+      }
+    }
+  }
+
+  return {
+    status: normaliseTripStatus(tagsData?.TripStatusMap?.[committedTag]),
+    tripType: tagsData?.TripTypeMap?.[committedTag] || "",
+  };
 };
 
 /**
