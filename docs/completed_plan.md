@@ -179,3 +179,16 @@ shape of the dependency graph are unchanged, and no `overrides` entry was
 needed. `npm audit` and `npm audit --omit=dev` report zero vulnerabilities,
 `npm ls ws` resolves to a single 8.23.2, and the suite still passes 506 tests.
 B-015 is fixed. Key decision: none beyond B-015; the fix stays lockfile-only.
+
+## Phase 10: Trip/Event tag sort stability
+
+Completed in pull request #27. The Trip/Event table's Status and Type columns
+now sort by the committed values in the store, while their cells still show a
+pending change. Cycling a status or assigning a Type no longer moves the row
+until the save reloads the data. Renames are resolved back to the committed
+name for sorting. `getCommittedTripSortValues` in `tags.logic.js` provides the
+sort keys, and `tags.list.js` uses them for those two columns.
+
+Fix: B-016. Decision: D-026. Tests cover pending status and Type changes,
+pending renames, and the new sort after saving and reloading. The suite passes
+511 tests locally on macOS with Node v26.12.1, and formatting is clean.
