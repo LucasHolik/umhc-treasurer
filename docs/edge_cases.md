@@ -1244,3 +1244,191 @@ name before saving, while the table is sorted by Status or Type.
 **Status.** Not handled. The committed maps still hold the old name, so the
 sort reuses its old Status and Type until the reload after save. Very narrow;
 see B-016.
+
+## Backup and restore
+
+### E-104: Previewing a restore when the destination has no Config tab
+
+**Situation.** The owner runs `previewBackupRestore` against a fresh spreadsheet
+that does not yet have a `Config` tab. `_getConfigSheet()` would normally create
+the missing sheet with `insertSheet`.
+
+**Expected.** `previewRestore` checks for passkeys without creating or modifying
+any sheet, reports `hasPasskeys: false` and adds a warning reminding the owner
+that passkeys are not in the backup.
+
+**Status.** Handled (`Service_Sheet.hasPasskeys()` reads `getSheetByName`
+directly without inserting a sheet). Tested in
+`tests/backend/backup-format.test.js`.
+
+### E-105: Oversized backup input padded with whitespace or multi-byte UTF-8
+
+**Situation.** A backup file exceeds the 25 MiB UTF-8 byte limit because of
+multi-byte characters or whitespace padding, even when its JavaScript string
+`.length` or trimmed text would look smaller.
+
+**Expected.** Reject the input with a size-limit error before trimming or
+parsing JSON.
+
+**Status.** Handled (`Service_Backup.gs` measures UTF-8 byte length on the raw
+string before trimming or parsing). Tested in
+`tests/backend/backup-format.test.js`.
+
+### E-106: Backup JSON contains prototype-property keys or tag names such as `__proto__`
+
+**Situation.** A backup file contains an object key or tag name like `__proto__`
+or `constructor`.
+
+**Expected.** Canonicalisation and relationship warning checks neither mutate
+prototypes nor pick up inherited properties.
+
+**Status.** Handled (`Service_Backup.gs` uses `Object.defineProperty` during
+canonicalisation and `Map`/`Set` for warning checks). Covered by
+`tests/backend/backup-format.test.js`.
+
+### E-107: Backup of an imperfect database
+
+**Situation.** A backup contains missing or blank tag references, an unknown
+trip status, orphan split `SOURCE` or `CHILD` rows, child totals that do not
+reconcile with the source amount, or an unparseable opening balance.
+
+**Expected.** Structural validation still succeeds so a real database remains
+restorable, surfacing each anomaly under `warnings` rather than `errors`.
+
+**Status.** Handled (`Service_Backup.previewRestore`). Tested in
+`tests/backend/backup-format.test.js`.
+
+### E-108: Exporting from a sheet with an un-migrated legacy Config layout
+
+**Situation.** The `Config` tab still uses the old layout (`B1 === "Initial Balance"`,
+opening balance in `B2`, and `C2` empty).
+
+**Expected.** Backup export reads `B2` as `openingBalance` without migrating or
+writing to the `Config` tab.
+
+**Status.** Handled (`Service_Sheet.readBackupSnapshot` checks `B1` and falls
+back to `B2` read-only). Tested in `tests/backend/backup-export.test.js`.
+
+### E-109: An existing app tab is completely blank or has extra columns during export
+
+**Situation.** One of `Finances`, `Tags`, or `Split Transactions` exists with
+zero non-blank rows/columns, or contains columns beyond the canonical header
+list.
+
+**Expected.** A completely blank tab exports as an empty dataset with canonical
+headers and no sheet write. A tab with extra columns or mismatched headers
+refuses export with an error naming the tab rather than silently truncating or
+mislabelling columns.
+
+**Status.** Handled (`Service_Sheet.readBackupSnapshot`). Tested in
+`tests/backend/backup-export.test.js`.
+
+### E-110: `hasPasskeys()` and restore on an un-migrated legacy Config sheet
+
+**Situation.** `Config` still has `B1 === "Initial Balance"` and a non-empty
+string in `B2` (the legacy opening balance), with no viewer passkey.
+
+**Expected.** `Service_Sheet.hasPasskeys()` does not mistake the legacy opening
+balance cell `B2` for a viewer passkey, and restoring into a legacy Config sheet
+preserves the admin passkey without turning `B2` into a viewer passkey.
+
+**Status.** Handled (`Service_Sheet.hasPasskeys()` ignores `B2` while
+`B1 === "Initial Balance"`, and restore clears `B2` before relabelling `B1` to
+`"View Only Passkey"`). Tested in `tests/backend/backup-restore.test.js`.
+
+### E-111: Literal string starting with `'` during restore
+
+**Situation.** A backup cell holds a literal string beginning with an apostrophe
+(for example `"'O'Brien"`). Google Sheets consumes a single leading apostrophe
+as a plain-text escape prefix on write.
+
+**Expected.** The literal leading apostrophe survives write and read-back
+verification, while formula-leading strings (`=`, `+`, `-`, `@`, `\t`, `\r`,
+`\n`) remain sanitised plain text rather than executing as formulas.
+
+**Status.** Handled (`_prepareCellForRestoreWrite` in `Service_Sheet.gs`
+doubles a leading `'` and sanitises formula-leading strings; `tests/backend/fakes.js`
+models Sheets' single-apostrophe escape). Tested in
+`tests/backend/backup-restore.test.js`.
+
+### E-112: Opening balance cell number format across numeric and string restores
+
+**Situation.** `Config!C2` previously held a text-formatted opening balance and
+is later restored with a number, or vice versa (for example `"1,250.50"`).
+
+**Expected.** `Config!C2` preserves text opening balances as strings and numeric
+opening balances as numbers without unwanted auto-parsing or sticky text format.
+
+**Status.** Handled (`Service_Sheet.gs` sets `Config!C2` number format to `"@"`
+for non-empty strings and `"General"` otherwise). Tested in
+`tests/backend/backup-restore.test.js`.
+
+### E-113: Trailing all-blank rows in a hand-crafted v1 backup
+
+**Situation.** A manually edited backup file ends a sheet's `rows` array with
+one or more completely blank rows. Google Sheets' `getLastRow()` excludes
+trailing all-blank rows on read-back.
+
+**Expected.** Read-back verification detects the row-count mismatch, fails
+closed, and leaves the restore marker set rather than silently dropping rows.
+
+**Status.** Handled (`Service_Backup.restoreBackup` canonical read-back
+verification). Tested in `tests/backend/backup-restore.test.js`.
+
+### E-114: Numeric- or date-looking string in a non-Date column on real Google Sheets
+
+**Situation.** A backup contains a string cell that looks like a number or date
+(for example a numeric bank reference stored as text in `Description`), and
+`_replaceTabForRestore` sets plain-text format (`"@"`) only on the `Date` column
+(and `Config!C2`).
+
+**Expected.** Ideally non-Date string cells stay strings in real Google Sheets
+so read-back verification cannot fail on Sheets auto-parsing under a `"General"`
+cell format.
+
+**Status.** Not handled. In real Google Sheets, `setValues` under a `"General"`
+format could coerce a numeric- or date-looking string to a number or Date and
+fail read-back verification (leaving the restore marker set, fail-closed). Low
+risk for typical bank descriptions, noted during Part 3 review.
+
+### E-115: Sidebar status check fails or a restore starts elsewhere after opening
+
+**Situation.** `getBackupStatus()` fails with a `google.script.run` transport
+error when `BackupUI.html` opens, or another session starts a restore after the
+sidebar is already open and the owner clicks **Download backup**.
+
+**Expected.** When the marker state is unknown, disable **Download backup**,
+show a warning with a retry button, and keep restore available so recovery is
+never blocked. If `downloadBackup()` is rejected because a restore is in
+progress, refresh status to display the locked banner while keeping the error
+message visible.
+
+**Status.** Handled (`google-apps-script/BackupUI.html`). Tested in
+`tests/backend/backup-ui.test.js`.
+
+### E-116: Re-selecting the same file path after a preview failure
+
+**Situation.** Selecting a `.json` file in `BackupUI.html` fails preview (for
+example an oversized file, `FileReader` error, transport failure or validation
+error), and the owner tries to pick the same file path again to retry.
+
+**Expected.** Clear `fileInput.value` on every preview error path so real
+browsers fire the `change` event again when the owner selects the same file.
+Keep `pendingPreview` intact on restore failure so the owner can retry
+directly.
+
+**Status.** Handled (`clearPreview(true)` in `google-apps-script/BackupUI.html`).
+Tested in `tests/backend/backup-ui.test.js`.
+
+### E-117: Restore failure with unknown marker state in the sidebar
+
+**Situation.** `applyBackupRestore()` fails with a pre-write rejection that
+omits `restoreInProgress` (such as `"System is busy"`) or with a
+`google.script.run` transport error returning no structured payload.
+
+**Expected.** Query `getBackupStatus()` instead of guessing or claiming the
+spreadsheet is unchanged, then report whether the restore marker is set, clear,
+or could not be confirmed, along with the appropriate next step.
+
+**Status.** Handled (`google-apps-script/BackupUI.html`). Tested in
+`tests/backend/backup-ui.test.js`.

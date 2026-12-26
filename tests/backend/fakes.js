@@ -9,7 +9,7 @@
 // The fakes are private to tests/backend/harness.js. Tests must never import
 // this file or touch a fake directly; they work through createBackend().
 
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 
 const MILLISECONDS_PER_SECOND = 1000;
 const DEFAULT_CACHE_SECONDS = 600;
@@ -197,6 +197,22 @@ class FakeRange {
     return values;
   }
 
+  getFormula() {
+    return this.sheet._getFormula(this.row, this.column);
+  }
+
+  getFormulas() {
+    const formulas = [];
+    for (let r = 0; r < this.numRows; r++) {
+      const row = [];
+      for (let c = 0; c < this.numColumns; c++) {
+        row.push(this.sheet._getFormula(this.row + r, this.column + c));
+      }
+      formulas.push(row);
+    }
+    return formulas;
+  }
+
   setValue(value) {
     const deferred = this.sheet._beforeWrite("setValue");
     this.sheet._setCell(this.row, this.column, value);
@@ -245,7 +261,7 @@ class FakeRange {
     const deferred = this.sheet._beforeWrite("clearContent");
     for (let r = 0; r < this.numRows; r++) {
       for (let c = 0; c < this.numColumns; c++) {
-        this.sheet._setCell(this.row + r, this.column + c, "");
+        this.sheet._clearCell(this.row + r, this.column + c);
       }
     }
     this.sheet._afterWrite(deferred);
@@ -285,7 +301,9 @@ class FakeRange {
       }
       return 0;
     });
-    this.setValues(rows);
+    const deferred = this.sheet._beforeWrite("setValues");
+    this.sheet._setStoredGrid(this.row, this.column, rows);
+    this.sheet._afterWrite(deferred);
     return this;
   }
 
@@ -295,7 +313,11 @@ class FakeRange {
   copyTo(destination) {
     const deferred = destination.sheet._beforeWrite("copyTo");
     const values = this.getValues();
-    destination.sheet._setGrid(destination.row, destination.column, values);
+    destination.sheet._setStoredGrid(
+      destination.row,
+      destination.column,
+      values,
+    );
     destination.sheet._afterWrite(deferred);
   }
 }
@@ -306,6 +328,8 @@ class FakeSheet {
     this.name = name;
     this._rows = [];
     this._numberFormats = new Map();
+    this._formulas = new Map();
+    this._rawInputs = new Map();
   }
 
   getName() {
@@ -376,6 +400,7 @@ class FakeSheet {
       throw new Error("Row index is outside the sheet");
     }
     this._rows.splice(rowIndex - 1, 0, []);
+    this._shiftRowMetadata(rowIndex, 1);
     this._afterWrite(deferred);
     return this;
   }
@@ -395,6 +420,7 @@ class FakeSheet {
       throw new Error("Those rows are out of bounds.");
     }
     this._rows.splice(rowIndex - 1, numRows);
+    this._shiftRowMetadata(rowIndex, -numRows);
     this._afterWrite(deferred);
   }
 
@@ -419,6 +445,17 @@ class FakeSheet {
     return line ? normaliseCell(line[column - 1]) : "";
   }
 
+  _getFormula(row, column) {
+    return this._formulas.get(`${row},${column}`) || "";
+  }
+
+  _getRawInput(row, column) {
+    const key = `${row},${column}`;
+    return this._rawInputs.has(key)
+      ? cloneCell(this._rawInputs.get(key))
+      : undefined;
+  }
+
   // Number formats are metadata, not values, so they live beside the cells and
   // survive clearContent. Apps Script's default format reads as "General".
   _setNumberFormat(row, column, numRows, numColumns, format) {
@@ -437,8 +474,47 @@ class FakeSheet {
   _setCell(row, column, value) {
     assertPositiveInteger(row, "row");
     assertPositiveInteger(column, "column");
+    const norm = normaliseCell(value);
+    const key = `${row},${column}`;
+    this._rawInputs.set(key, cloneCell(norm));
     if (!this._rows[row - 1]) this._rows[row - 1] = [];
-    this._rows[row - 1][column - 1] = normaliseCell(value);
+    if (typeof norm === "string" && norm.startsWith("'")) {
+      // Google Sheets strips one leading apostrophe as its plain-text escape
+      // prefix, storing the remaining characters as literal text (never a
+      // formula).
+      this._rows[row - 1][column - 1] = norm.slice(1);
+      this._formulas.delete(key);
+    } else {
+      this._rows[row - 1][column - 1] = norm;
+      if (typeof norm === "string" && norm.startsWith("=")) {
+        this._formulas.set(key, norm);
+      } else {
+        this._formulas.delete(key);
+      }
+    }
+  }
+
+  _clearCell(row, column) {
+    assertPositiveInteger(row, "row");
+    assertPositiveInteger(column, "column");
+    const key = `${row},${column}`;
+    if (!this._rows[row - 1]) this._rows[row - 1] = [];
+    this._rows[row - 1][column - 1] = "";
+    this._formulas.delete(key);
+    this._rawInputs.delete(key);
+  }
+
+  _setStoredGrid(row, column, grid) {
+    for (let r = 0; r < grid.length; r++) {
+      for (let c = 0; c < grid[r].length; c++) {
+        const targetRow = row + r;
+        const targetCol = column + c;
+        const key = `${targetRow},${targetCol}`;
+        if (!this._rows[targetRow - 1]) this._rows[targetRow - 1] = [];
+        this._rows[targetRow - 1][targetCol - 1] = normaliseCell(grid[r][c]);
+        this._formulas.delete(key);
+      }
+    }
   }
 
   _setGrid(row, column, grid) {
@@ -449,12 +525,38 @@ class FakeSheet {
     }
   }
 
-  // Used by the harness to seed a sheet. Values are copied in.
+  _shiftRowMetadata(fromRow, delta) {
+    for (const map of [this._formulas, this._rawInputs]) {
+      if (map.size === 0) continue;
+      const updated = new Map();
+      for (const [key, val] of map) {
+        const [rStr, cStr] = key.split(",");
+        const r = Number(rStr);
+        if (delta > 0) {
+          const nextRow = r >= fromRow ? r + delta : r;
+          updated.set(`${nextRow},${cStr}`, val);
+        } else {
+          const removedEnd = fromRow - delta - 1;
+          if (r < fromRow) {
+            updated.set(key, val);
+          } else if (r > removedEnd) {
+            updated.set(`${r + delta},${cStr}`, val);
+          }
+        }
+      }
+      map.clear();
+      for (const [k, v] of updated) map.set(k, v);
+    }
+  }
+
+  // Used by the harness to seed a sheet. Values are copied in as stored cells.
   _replaceRows(rows) {
     if (!Array.isArray(rows) || rows.some((row) => !Array.isArray(row))) {
       throw new TypeError("Sheet rows must be an array of arrays");
     }
     this._rows = rows.map((row) => row.map(normaliseCell));
+    this._formulas.clear();
+    this._rawInputs.clear();
   }
 }
 
@@ -538,11 +640,19 @@ function createCache(now = Date.now) {
 
 function createLock() {
   let held = false;
+  let acquisitions = 0;
+  let beforeNextTryLockHook = null;
 
   return {
     tryLock() {
+      if (beforeNextTryLockHook) {
+        const hook = beforeNextTryLockHook;
+        beforeNextTryLockHook = null;
+        hook();
+      }
       if (held) return false;
       held = true;
+      acquisitions += 1;
       return true;
     },
 
@@ -558,6 +668,22 @@ function createLock() {
     // test can force Service_Lock.withScriptLock down the busy path.
     hold() {
       held = true;
+    },
+
+    // Test-only: run a one-shot hook right before the next tryLock attempt,
+    // modelling a concurrent execution finishing while this caller waited on
+    // the script lock.
+    beforeNextTryLock(fn) {
+      if (fn !== null && typeof fn !== "function") {
+        throw new TypeError("beforeNextTryLock expects a function or null");
+      }
+      beforeNextTryLockHook = fn;
+    },
+
+    // Test-only: count successful tryLock acquisitions so tests can assert one
+    // lock covers an entire multi-sheet operation.
+    getAcquisitionCount() {
+      return acquisitions;
     },
   };
 }
@@ -613,6 +739,9 @@ function createUrlFetch() {
         throw new Error("No queued UrlFetchApp response");
       }
       const next = queued.shift();
+      if (typeof next.onFetch === "function") {
+        next.onFetch();
+      }
       if (next.error) throw next.error;
       return {
         getResponseCode() {
@@ -630,7 +759,9 @@ function createUrlFetch() {
       };
     },
 
-    // Test-only: queue a response for the next fetch.
+    // Test-only: queue a response for the next fetch. Optional `onFetch` runs
+    // at fetch time so a test can observe backend state (such as lock status)
+    // during the external call.
     queueResponse(response) {
       if (
         response === null ||
@@ -650,11 +781,22 @@ function createUrlFetch() {
       ) {
         throw new TypeError("Queued response headers must be an object");
       }
+      if (
+        response.onFetch !== undefined &&
+        typeof response.onFetch !== "function"
+      ) {
+        throw new TypeError("Queued response onFetch must be a function");
+      }
       const body =
         response.body === undefined || response.body === null
           ? ""
           : String(response.body);
-      queued.push({ status: response.status, body: body, headers: headers });
+      queued.push({
+        status: response.status,
+        body: body,
+        headers: headers,
+        onFetch: response.onFetch,
+      });
     },
 
     // Test-only: make the next fetch throw, as a network failure would.
@@ -730,11 +872,28 @@ function computeHmacSha256Signature(value, key, charset) {
   return Array.from(digest, (byte) => (byte > 127 ? byte - 256 : byte));
 }
 
+const DigestAlgorithm = {
+  SHA_256: "SHA_256",
+};
+
+function computeDigest(algorithm, value, charset) {
+  if (algorithm !== DigestAlgorithm.SHA_256) {
+    throw new Error(`Unsupported DigestAlgorithm: ${String(algorithm)}`);
+  }
+  const encoding = charset === UTF_8_CHARSET ? "utf8" : "latin1";
+  const digest = createHash("sha256")
+    .update(Buffer.from(String(value), encoding))
+    .digest();
+  return Array.from(digest, (byte) => (byte > 127 ? byte - 256 : byte));
+}
+
 const Utilities = {
   getUuid: randomUUID,
   computeHmacSha256Signature,
+  computeDigest,
   formatDate,
   Charset: { UTF_8: UTF_8_CHARSET },
+  DigestAlgorithm,
 };
 
 // --- ContentService --------------------------------------------------------
@@ -767,14 +926,141 @@ function createTextOutput(content) {
 
 const ContentService = { createTextOutput, MimeType };
 
+// --- Spreadsheet UI and HtmlService ----------------------------------------
+
+// Minimal stand-in for SpreadsheetApp.getUi(): models custom menu registration
+// and showSidebar() so tests can verify bound-script menu wiring and sidebar
+// host calls without claiming to drive a real Google Sheets UI.
+function createUi() {
+  const addedMenus = [];
+  const shownSidebars = [];
+
+  return {
+    createMenu(caption) {
+      if (typeof caption !== "string" || caption === "") {
+        throw new TypeError("Menu caption must be a non-empty string");
+      }
+      const items = [];
+      const menu = {
+        addItem(itemCaption, functionName) {
+          if (typeof itemCaption !== "string" || itemCaption === "") {
+            throw new TypeError("Menu item caption must be a non-empty string");
+          }
+          if (typeof functionName !== "string" || functionName === "") {
+            throw new TypeError(
+              "Menu item functionName must be a non-empty string",
+            );
+          }
+          items.push({ caption: itemCaption, functionName });
+          return menu;
+        },
+
+        addSeparator() {
+          items.push({ separator: true });
+          return menu;
+        },
+
+        addToUi() {
+          addedMenus.push({
+            caption,
+            items: items.map((item) => ({ ...item })),
+          });
+        },
+      };
+      return menu;
+    },
+
+    showSidebar(userInterface) {
+      if (
+        !userInterface ||
+        typeof userInterface.getContent !== "function" ||
+        typeof userInterface.getTitle !== "function"
+      ) {
+        throw new TypeError("showSidebar expects an HtmlOutput object");
+      }
+      shownSidebars.push({
+        title: String(userInterface.getTitle()),
+        content: String(userInterface.getContent()),
+        filename:
+          typeof userInterface._filename === "string"
+            ? userInterface._filename
+            : null,
+      });
+    },
+
+    get menus() {
+      return JSON.parse(JSON.stringify(addedMenus));
+    },
+
+    get sidebars() {
+      return JSON.parse(JSON.stringify(shownSidebars));
+    },
+
+    clear() {
+      addedMenus.length = 0;
+      shownSidebars.length = 0;
+    },
+  };
+}
+
+function createHtmlService(readHtmlFile) {
+  const recorded = [];
+
+  return {
+    createHtmlOutputFromFile(filename) {
+      if (typeof filename !== "string" || filename.trim() === "") {
+        throw new TypeError("HTML filename must be a non-empty string");
+      }
+      if (typeof readHtmlFile !== "function") {
+        throw new Error(`No HTML file named ${filename} was found.`);
+      }
+      const content = String(readHtmlFile(filename));
+      let title = "";
+      recorded.push({
+        method: "createHtmlOutputFromFile",
+        filename,
+      });
+
+      const output = {
+        _filename: filename,
+        getContent() {
+          return content;
+        },
+        getTitle() {
+          return title;
+        },
+        setTitle(value) {
+          title = value === undefined || value === null ? "" : String(value);
+          return output;
+        },
+      };
+      return output;
+    },
+
+    get calls() {
+      return JSON.parse(JSON.stringify(recorded));
+    },
+
+    clear() {
+      recorded.length = 0;
+    },
+  };
+}
+
 // --- Factory ---------------------------------------------------------------
 
 /**
  * Creates a fresh set of fakes for one harness instance.
  *
- * @param {{ timeZone?: string, now?: () => number }} [options]
+ * @param {{
+ *   timeZone?: string,
+ *   now?: () => number,
+ *   readHtmlFile?: (filename: string) => string,
+ * }} [options]
  * @returns {{
  *   spreadsheet: FakeSpreadsheet,
+ *   ui: object,
+ *   htmlService: object,
  *   cache: object,
  *   lock: object,
  *   writeFaults: object,
@@ -789,6 +1075,8 @@ export function createFakes(options = {}) {
     options.timeZone || "UTC",
     writeFaults,
   );
+  const ui = createUi();
+  const htmlService = createHtmlService(options.readHtmlFile);
   const cache = createCache(options.now);
   const lock = createLock();
   const properties = createProperties();
@@ -796,13 +1084,21 @@ export function createFakes(options = {}) {
 
   return {
     spreadsheet,
+    ui,
+    htmlService,
     cache,
     lock,
     writeFaults,
     properties,
     urlFetch,
     globals: {
-      SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet },
+      SpreadsheetApp: {
+        getActiveSpreadsheet: () => spreadsheet,
+        getUi: () => ui,
+      },
+      HtmlService: {
+        createHtmlOutputFromFile: htmlService.createHtmlOutputFromFile,
+      },
       LockService: { getScriptLock: () => lock },
       CacheService: { getScriptCache: () => cache },
       PropertiesService: { getScriptProperties: () => properties },

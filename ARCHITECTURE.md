@@ -98,21 +98,25 @@ There is no component framework; these are plain classes and functions.
 
 ### Backend
 
-Nine `.gs` files deployed together as one Apps Script project. They share a
-single global scope, so helpers are called across files and the "modules" are
-conventions rather than enforced boundaries.
+Eleven `.gs` files and one sidebar HTML file (`BackupUI.html`) deployed together
+as one Apps Script project. The `.gs` files share a single global scope, so
+helpers are called across files and the "modules" are conventions rather than
+enforced boundaries.
 
-| File                                                          | Responsibility                                                                                                                                                                                    |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`Code.gs`](google-apps-script/Code.gs)                       | JSONP router (`doGet`), action allow-lists, the consistent `getAppData` read, response helpers, sanitisation.                                                                                     |
-| [`Config.gs`](google-apps-script/Config.gs)                   | Sheet names, column headers, Config cell addresses, `LOCK_TIMEOUT_MS` (10 s), the AI provider registry.                                                                                           |
-| [`Service_AI.gs`](google-apps-script/Service_AI.gs)           | Tag suggestions: Script Properties settings, prompt, provider call, reply validation, redacted failure log, and `authorizeAi` for the one-time external-request grant. Only `UrlFetchApp` caller. |
-| [`Service_Auth.gs`](google-apps-script/Service_Auth.gs)       | Login, signature verification, timestamp window, per-write nonce, brute-force lockout.                                                                                                            |
-| [`Service_Session.gs`](google-apps-script/Service_Session.gs) | Session creation, validation and invalidation, cached for 1 hour.                                                                                                                                 |
-| [`Service_Lock.gs`](google-apps-script/Service_Lock.gs)       | `withScriptLock(fn, timeoutMs)`, the only LockService caller. Re-entrant.                                                                                                                         |
-| [`Service_Sheet.gs`](google-apps-script/Service_Sheet.gs)     | Finances rows, opening balance, Config layout migration, tag changes applied to expenses.                                                                                                         |
-| [`Service_Tags.gs`](google-apps-script/Service_Tags.gs)       | Tag lists, `TripTypeMap`, `TripStatusMap`, and batched tag operations.                                                                                                                            |
-| [`Service_Split.gs`](google-apps-script/Service_Split.gs)     | Split groups, revert, edit, history, stale `PENDING` cleanup.                                                                                                                                     |
+| File                                                          | Responsibility                                                                                                                                                                                                      |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`Code.gs`](google-apps-script/Code.gs)                       | JSONP router (`doGet`), action allow-lists, locked restore-marker guard for protected actions, the consistent `getAppData` read, response helpers, sanitisation.                                                    |
+| [`Backup.gs`](google-apps-script/Backup.gs)                   | Thin bound-script entry points: `onOpen`, `openBackupSidebar`, and the `google.script.run` callbacks (`getBackupStatus`, `downloadBackup`, `previewBackupRestore`, `applyBackupRestore`). Exposes no JSONP actions. |
+| [`BackupUI.html`](google-apps-script/BackupUI.html)           | Self-contained Google Sheets sidebar for downloading a local JSON backup and previewing/confirming a restore over `google.script.run`. Uses no external scripts, styles or network requests.                        |
+| [`Config.gs`](google-apps-script/Config.gs)                   | Sheet names, canonical column headers and split types, Config cell addresses, `LOCK_TIMEOUT_MS` (10 s), the AI provider registry, and `BACKUP_CONFIG`.                                                              |
+| [`Service_AI.gs`](google-apps-script/Service_AI.gs)           | Tag suggestions: Script Properties settings, locked restore-marker + tag read (released before fetch), prompt, provider call, reply validation, redacted failure log, and `authorizeAi`. Only `UrlFetchApp` caller. |
+| [`Service_Auth.gs`](google-apps-script/Service_Auth.gs)       | Login, signature verification, timestamp window, per-write nonce, brute-force lockout.                                                                                                                              |
+| [`Service_Backup.gs`](google-apps-script/Service_Backup.gs)   | Versioned backup envelope, cell codec, canonical SHA-256 checksum, restore-marker status, locked `exportBackup`, read-only `previewRestore`, and fail-closed `restoreBackup`.                                       |
+| [`Service_Session.gs`](google-apps-script/Service_Session.gs) | Session creation, validation and invalidation, cached for 1 hour.                                                                                                                                                   |
+| [`Service_Lock.gs`](google-apps-script/Service_Lock.gs)       | `withScriptLock(fn, timeoutMs)`, the only LockService caller. Re-entrant.                                                                                                                                           |
+| [`Service_Sheet.gs`](google-apps-script/Service_Sheet.gs)     | Finances rows, opening balance, raw backup snapshot, passkey-presence and restore replacement writers, Backup and restore menu/sidebar host (`mountBackupMenu`, `showBackupSidebar`), Config migration, tag edits.  |
+| [`Service_Tags.gs`](google-apps-script/Service_Tags.gs)       | Tag lists, `TripTypeMap`, `TripStatusMap`, and batched tag operations.                                                                                                                                              |
+| [`Service_Split.gs`](google-apps-script/Service_Split.gs)     | Split groups, revert, edit, history, stale `PENDING` cleanup.                                                                                                                                                       |
 
 Actions routed by `Code.gs`:
 
@@ -175,11 +179,13 @@ Excel parsing, API helpers, analysis, the test helpers themselves, the Login
 component, the Transactions component, AI suggestion logic and review dialog,
 `TagSelector`,
 the checkbox range binder, sortable table selection, the transaction and
-analysis filter lists, analysis controls, and the backend router, roles, auth,
-sanitisation, locking, tag batches, splits, opening balance and the AI
-suggestion action. `tests/setup.js` registers a browser-like environment with
-happy-dom, so browser modules import cleanly; the backend harness loads the
-`.gs` files into a Node `vm`.
+analysis filter lists, analysis controls, and the backend router, roles, auth, sanitisation, locking, tag batches, splits,
+opening balance, AI suggestion action, and backup format, preview, export,
+restore, menu and sidebar (`backup-ui.test.js` uses `SpreadsheetApp.getUi()` /
+`HtmlService` fakes and happy-dom; real Google Sheets UI checks remain manual).
+`tests/setup.js` registers a browser-like environment with happy-dom, so browser
+modules import cleanly; the backend harness loads the `.gs` files into a Node
+`vm`.
 
 Run it with `npm install` once and then `npm test` (Node 22.6 or later);
 `npm run test:watch` re-runs on change, and `npm run check` runs the tests and
@@ -197,17 +203,19 @@ request and every push to `main` (see Deployment).
   commits must not carry `[skip ci]` (D-024). Branch protection on `main`
   requires the `Verify` check.
 - Frontend changes need only a push. Backend changes need the changed `.gs`
-  files pasted into the Apps Script editor and the web app redeployed; editing
-  the existing deployment keeps the URL.
+  files and `BackupUI.html` pasted into the Apps Script editor and the web app
+  redeployed (so the public endpoint runs the latest code, including the
+  restore-in-progress guard); editing the existing deployment keeps the URL.
 - The script URL is entered by the user and stored in `localStorage`. Passkeys
   are entered by the user and stored in the sheet's Config tab, in plain text;
   they are not in this repository.
-- The AI provider settings live in Apps Script Script Properties, not in the
-  sheet or the repository: `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY` and optional
-  `AI_BASE_URL`. Only `Service_AI.gs` reads them. The key is visible to anyone
-  with edit access to the script, so the script project should not be shared
-  and the provider account should carry a spend limit. Rotating the key is a
-  property edit with no redeploy.
+- Script Properties hold the AI provider settings (`AI_PROVIDER`, `AI_MODEL`,
+  `AI_API_KEY` and optional `AI_BASE_URL`, read only by `Service_AI.gs`) and
+  the backup restore-in-progress marker (`BACKUP_RESTORE_IN_PROGRESS`, managed
+  by `Service_Backup.gs`). The AI key is visible to anyone with edit access to
+  the script, so the spreadsheet and script project should remain owner-editable
+  only and the provider account should carry a spend limit. Rotating the key is
+  a property edit with no redeploy.
 
 ## Where the code and `AGENTS.md` disagree
 

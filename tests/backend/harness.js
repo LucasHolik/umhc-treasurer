@@ -8,8 +8,8 @@
 //   backend.close();
 //
 // The vm and the fakes stay private; a small test-only surface (`request`,
-// `requestRaw`, `login`, `sheets`, `cache`, `properties`, `urlFetch` and
-// `helpers`) is exposed instead.
+// `requestRaw`, `login`, `run`, `sheets`, `cache`, `properties`, `urlFetch`
+// and `helpers`) is exposed instead.
 // `request` behaves like the browser client: it logs in, signs the JSONP
 // parameters with HMAC-SHA256, calls doGet and parses the reply. The signing
 // code here is written independently of Service_Auth._buildPayload so the
@@ -258,14 +258,31 @@ function createClockDate(clock) {
   });
 }
 
+function readHtmlFile(filename) {
+  if (
+    typeof filename !== "string" ||
+    !/^[A-Za-z0-9_-]+(?:\.html)?$/.test(filename)
+  ) {
+    throw new Error(`No HTML file named ${String(filename)} was found.`);
+  }
+  const fileNameWithExt = filename.endsWith(".html")
+    ? filename
+    : `${filename}.html`;
+  const fileUrl = new URL(fileNameWithExt, BACKEND_DIRECTORY);
+  if (!fs.existsSync(fileUrl)) {
+    throw new Error(`No HTML file named ${filename} was found.`);
+  }
+  return fs.readFileSync(fileUrl, "utf8");
+}
+
 /**
  * Builds a fresh backend harness.
  *
  * @param {object} [options]
- * @param {Record<string, Array<Array<*>>>} [options.sheets] Sheet name to rows
- *   (including the header row). These replace the matching default sheets;
- *   other defaults remain. Defaults: Config with the test passkeys and opening
- *   balance 0, and Finances with CONFIG.HEADERS.
+ * @param {Record<string, Array<Array<*>> | null>} [options.sheets] Sheet name to rows
+ *   (including the header row), or null to omit a default sheet. These replace
+ *   the matching default sheets; other defaults remain. Defaults: Config with
+ *   the test passkeys and opening balance 0, and Finances with CONFIG.HEADERS.
  * @param {{ admin?: string, viewer?: string }} [options.secrets] Passkeys used
  *   for login, defaulting to "admin-pass" and "viewer-pass". They are also
  *   written into the default Config sheet.
@@ -277,7 +294,10 @@ function createClockDate(clock) {
  *   request: Function,
  *   requestRaw: Function,
  *   login: Function,
+ *   run: Function,
  *   sheets: object,
+ *   ui: object,
+ *   htmlService: object,
  *   cache: object,
  *   properties: object,
  *   urlFetch: object,
@@ -294,7 +314,11 @@ export function createBackend(options = {}) {
     options.now === undefined ? Date.now() : options.now,
   );
   const secrets = { ...DEFAULT_SECRETS, ...(options.secrets || {}) };
-  const fakes = createFakes({ timeZone: options.timeZone, now: clock.now });
+  const fakes = createFakes({
+    timeZone: options.timeZone,
+    now: clock.now,
+    readHtmlFile,
+  });
   const sandbox = {
     ...fakes.globals,
     console,
@@ -331,6 +355,7 @@ export function createBackend(options = {}) {
     ...defaultSheets,
     ...(options.sheets || {}),
   })) {
+    if (rows === null) continue;
     const sheet =
       fakes.spreadsheet.getSheetByName(name) ||
       fakes.spreadsheet.insertSheet(name);
@@ -637,6 +662,30 @@ export function createBackend(options = {}) {
     return sendRequest(action, params, requestOptions);
   }
 
+  /**
+   * Invokes a named global function in the loaded Apps Script context,
+   * matching how google.script.run calls top-level entry points. Return values
+   * are JSON-round-tripped into the host realm.
+   *
+   * @param {string} functionName
+   * @param {...*} args
+   * @returns {*}
+   */
+  function run(functionName, ...args) {
+    assertOpen();
+    if (typeof functionName !== "string" || functionName === "") {
+      throw new TypeError("functionName must be a non-empty string");
+    }
+    const fn = context[functionName];
+    if (typeof fn !== "function") {
+      throw new Error(`Unknown global Apps Script function: ${functionName}`);
+    }
+    const result = fn(...args);
+    return result === undefined
+      ? undefined
+      : JSON.parse(JSON.stringify(result));
+  }
+
   const sheets = {
     names() {
       assertOpen();
@@ -669,6 +718,22 @@ export function createBackend(options = {}) {
     setCell(name, a1, value) {
       assertOpen();
       getOrCreateSheet(name).getRange(a1).setValue(value);
+    },
+
+    formula(name, a1) {
+      assertOpen();
+      return getSheet(name).getRange(a1).getFormula();
+    },
+
+    rawInput(name, a1) {
+      assertOpen();
+      const range = getSheet(name).getRange(a1);
+      return range.sheet._getRawInput(range.row, range.column);
+    },
+
+    numberFormat(name, a1) {
+      assertOpen();
+      return getSheet(name).getRange(a1).getNumberFormat();
     },
   };
 
@@ -704,6 +769,18 @@ export function createBackend(options = {}) {
     isScriptLockHeld() {
       return fakes.lock.hasLock();
     },
+    /** Test-only: total successful script lock acquisitions so far. */
+    getScriptLockAcquisitions() {
+      return fakes.lock.getAcquisitionCount();
+    },
+    /**
+     * Test-only: run fn once right before the next lock tryLock attempt,
+     * modelling a concurrent execution finishing while a request waited for
+     * the script lock.
+     */
+    beforeNextLockAcquire(fn) {
+      fakes.lock.beforeNextTryLock(fn);
+    },
     /**
      * Test-only: remove Service_Split.restoreTagInSplits from this backend's
      * private vm context, simulating a deployment mismatch. The public actions
@@ -736,15 +813,21 @@ export function createBackend(options = {}) {
     sessions.clear();
     fakes.cache.clear();
     fakes.writeFaults.clear();
+    fakes.lock.beforeNextTryLock(null);
     fakes.lock.releaseLock();
     fakes.urlFetch.clear();
+    fakes.ui.clear();
+    fakes.htmlService.clear();
   }
 
   return {
     request,
     requestRaw,
     login,
+    run,
     sheets,
+    ui: fakes.ui,
+    htmlService: fakes.htmlService,
     cache: fakes.cache,
     // Test-only: seed AI_PROVIDER, AI_MODEL, AI_API_KEY and AI_BASE_URL.
     properties: fakes.properties,

@@ -327,6 +327,246 @@ const Service_Sheet = {
     }
   },
 
+  /**
+   * Reports whether admin and viewer passkeys are configured in the Config
+   * sheet, without creating a missing Config sheet or returning any passkey
+   * value. Safe on read-only paths such as backup preview.
+   *
+   * @returns {{ admin: boolean, viewer: boolean, any: boolean }}
+   */
+  hasPasskeys: function () {
+    try {
+      const configSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(
+        CONFIG.CONFIG_SHEET,
+      );
+      if (!configSheet) {
+        return { admin: false, viewer: false, any: false };
+      }
+      const hasValue = (cell) => {
+        const value = configSheet.getRange(cell).getValue();
+        return typeof value === "string" && value.trim() !== "";
+      };
+      const admin = hasValue(CONFIG.API_KEY_CELL);
+      const isLegacyLayout =
+        String(configSheet.getRange("B1").getValue() || "").trim() ===
+        CONFIG.OPENING_BALANCE_TITLE;
+      const viewer = isLegacyLayout
+        ? false
+        : hasValue(CONFIG.VIEW_ONLY_API_KEY_CELL);
+      return { admin: admin, viewer: viewer, any: admin || viewer };
+    } catch (error) {
+      console.error("Error checking passkeys:", error);
+      return { admin: false, viewer: false, any: false };
+    }
+  },
+
+  /**
+   * Reads a raw, read-only snapshot of Finances, Tags, Split Transactions,
+   * the opening balance cell, and passkey presence for backup export. Never
+   * creates missing sheets, mutates Config layout, sorts rows, or returns
+   * passkey values. Excludes PENDING split rows by the Split Type column.
+   *
+   * @returns {{
+   *   success: boolean,
+   *   snapshot?: {
+   *     finances: { headers: string[], rows: Array<Array<*>> },
+   *     tags: { headers: string[], rows: Array<Array<*>> },
+   *     splitTransactions: { headers: string[], rows: Array<Array<*>> },
+   *     openingBalance: *,
+   *     hasPasskeys: { admin: boolean, viewer: boolean, any: boolean },
+   *   },
+   *   message?: string,
+   * }}
+   */
+  readBackupSnapshot: function () {
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+
+    const financesRes = _readRawTabForBackup(
+      spreadsheet,
+      CONFIG.SHEET_NAME,
+      CONFIG.HEADERS,
+    );
+    if (!financesRes.success) return financesRes;
+
+    const tagsRes = _readRawTabForBackup(
+      spreadsheet,
+      CONFIG.TAGS_SHEET_NAME,
+      CONFIG.TAGS_HEADERS,
+    );
+    if (!tagsRes.success) return tagsRes;
+
+    const splitTypeIndex = CONFIG.SPLIT_HEADERS.indexOf("Split Type");
+    const splitRes = _readRawTabForBackup(
+      spreadsheet,
+      CONFIG.SPLIT_SHEET_NAME,
+      CONFIG.SPLIT_HEADERS,
+      (row) => row[splitTypeIndex] !== CONFIG.SPLIT_TYPES.PENDING,
+    );
+    if (!splitRes.success) return splitRes;
+
+    const configSheet = spreadsheet.getSheetByName(CONFIG.CONFIG_SHEET);
+    const openingBalance = _readRawOpeningBalance(configSheet);
+    const passkeys = this.hasPasskeys();
+
+    return {
+      success: true,
+      snapshot: {
+        finances: financesRes.data,
+        tags: tagsRes.data,
+        splitTransactions: splitRes.data,
+        openingBalance: openingBalance,
+        hasPasskeys: passkeys,
+      },
+    };
+  },
+
+  /**
+   * Low-level restore writer. Replaces Finances, Tags, Split Transactions, and
+   * Config's opening balance from validated, decoded backup data. Creates any
+   * missing app tab, clears all existing contents (including surplus rows and
+   * columns), preserves exact row order, applies the Date column text format,
+   * sanitises formula-leading strings, preserves literal leading apostrophes,
+   * and migrates legacy Config layouts without overwriting either passkey or
+   * touching unrelated tabs. Never calls normal save/tag/split helpers.
+   *
+   * Precondition: caller holds the script lock and has set the restore marker.
+   *
+   * @param {{
+   *   finances: Array<Array<*>>,
+   *   tags: Array<Array<*>>,
+   *   splitTransactions: Array<Array<*>>,
+   *   openingBalance: *,
+   * }} decodedData
+   */
+  replaceAppDataForRestore: function (decodedData) {
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+
+    _replaceTabForRestore(
+      spreadsheet,
+      CONFIG.SHEET_NAME,
+      CONFIG.HEADERS,
+      decodedData.finances,
+    );
+    _replaceTabForRestore(
+      spreadsheet,
+      CONFIG.TAGS_SHEET_NAME,
+      CONFIG.TAGS_HEADERS,
+      decodedData.tags,
+    );
+    _replaceTabForRestore(
+      spreadsheet,
+      CONFIG.SPLIT_SHEET_NAME,
+      CONFIG.SPLIT_HEADERS,
+      decodedData.splitTransactions,
+    );
+    _writeOpeningBalanceForRestore(spreadsheet, decodedData.openingBalance);
+  },
+
+  /**
+   * Reads back all three app tabs (without filtering PENDING rows) and
+   * Config's opening balance directly from the spreadsheet so restore
+   * verification can confirm every cell matches the backup before clearing the
+   * restore marker. Performs no writes.
+   *
+   * @returns {{
+   *   success: boolean,
+   *   snapshot?: {
+   *     finances: Array<Array<*>>,
+   *     tags: Array<Array<*>>,
+   *     splitTransactions: Array<Array<*>>,
+   *     openingBalance: *,
+   *   },
+   *   message?: string,
+   * }}
+   */
+  readRestoreVerificationSnapshot: function () {
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+
+    const financesRes = _readRawTabForVerification(
+      spreadsheet,
+      CONFIG.SHEET_NAME,
+      CONFIG.HEADERS,
+    );
+    if (!financesRes.success) return financesRes;
+
+    const tagsRes = _readRawTabForVerification(
+      spreadsheet,
+      CONFIG.TAGS_SHEET_NAME,
+      CONFIG.TAGS_HEADERS,
+    );
+    if (!tagsRes.success) return tagsRes;
+
+    const splitRes = _readRawTabForVerification(
+      spreadsheet,
+      CONFIG.SPLIT_SHEET_NAME,
+      CONFIG.SPLIT_HEADERS,
+    );
+    if (!splitRes.success) return splitRes;
+
+    const configSheet = spreadsheet.getSheetByName(CONFIG.CONFIG_SHEET);
+    if (!configSheet) {
+      return {
+        success: false,
+        message: "Verification failed: Config sheet is missing.",
+      };
+    }
+
+    const expectedConfigTitles = [
+      CONFIG.API_KEY_TITLE,
+      CONFIG.VIEW_ONLY_API_KEY_TITLE,
+      CONFIG.OPENING_BALANCE_TITLE,
+    ];
+    const actualConfigTitles = configSheet.getRange(1, 1, 1, 3).getValues()[0];
+    if (!_headersMatchExact(actualConfigTitles, expectedConfigTitles)) {
+      return {
+        success: false,
+        message: "Verification failed: Config headers do not match.",
+      };
+    }
+
+    const openingBalance = configSheet
+      .getRange(CONFIG.OPENING_BALANCE_CELL)
+      .getValue();
+
+    return {
+      success: true,
+      snapshot: {
+        finances: financesRes.rows,
+        tags: tagsRes.rows,
+        splitTransactions: splitRes.rows,
+        openingBalance: openingBalance,
+      },
+    };
+  },
+
+  /**
+   * Mounts the bound-script Backup and restore custom menu in Google Sheets.
+   * Keeps all SpreadsheetApp.getUi() access inside Service_Sheet.gs (D-027).
+   *
+   * @param {string} [openCallbackName] Global function name to open the sidebar.
+   */
+  mountBackupMenu: function (openCallbackName) {
+    const callback =
+      typeof openCallbackName === "string" && openCallbackName.trim() !== ""
+        ? openCallbackName.trim()
+        : "openBackupSidebar";
+    SpreadsheetApp.getUi()
+      .createMenu("Backup and restore")
+      .addItem("Open backup and restore", callback)
+      .addToUi();
+  },
+
+  /**
+   * Opens the bound-script Backup and restore sidebar from BackupUI.html.
+   */
+  showBackupSidebar: function () {
+    const html =
+      HtmlService.createHtmlOutputFromFile("BackupUI").setTitle(
+        "Backup and restore",
+      );
+    SpreadsheetApp.getUi().showSidebar(html);
+  },
+
   saveOpeningBalance: function (e) {
     try {
       if (!e || !e.parameter) {
@@ -701,4 +941,230 @@ function _parseAndNormalizeDateString(dateStr, rowIdentifier) {
     console.warn("Invalid date format:", dateStr, "at", rowIdentifier);
     return { dateObject: new Date(0), normalized: "" };
   }
+}
+
+function _headersMatchExact(actual, expected) {
+  if (!Array.isArray(actual) || actual.length !== expected.length) {
+    return false;
+  }
+  for (let i = 0; i < expected.length; i++) {
+    if (actual[i] !== expected[i]) return false;
+  }
+  return true;
+}
+
+function _readRawTabForBackup(
+  spreadsheet,
+  sheetName,
+  expectedHeaders,
+  rowPredicate,
+) {
+  const sheet = spreadsheet.getSheetByName(sheetName);
+  if (!sheet) {
+    return {
+      success: true,
+      data: { headers: expectedHeaders.slice(), rows: [] },
+    };
+  }
+
+  const lastRow = sheet.getLastRow();
+  const lastColumn = sheet.getLastColumn();
+  if (lastRow === 0 || lastColumn === 0) {
+    return {
+      success: true,
+      data: { headers: expectedHeaders.slice(), rows: [] },
+    };
+  }
+
+  const actualHeaders = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];
+  if (!_headersMatchExact(actualHeaders, expectedHeaders)) {
+    return {
+      success: false,
+      message:
+        "Cannot export backup: sheet '" +
+        sheetName +
+        "' has mismatched headers (expected [" +
+        expectedHeaders.join(", ") +
+        "]).",
+    };
+  }
+
+  if (lastRow === 1) {
+    return {
+      success: true,
+      data: { headers: expectedHeaders.slice(), rows: [] },
+    };
+  }
+
+  const rawRows = sheet
+    .getRange(2, 1, lastRow - 1, expectedHeaders.length)
+    .getValues();
+  const rows = rowPredicate ? rawRows.filter(rowPredicate) : rawRows;
+
+  return {
+    success: true,
+    data: { headers: expectedHeaders.slice(), rows: rows },
+  };
+}
+
+function _readRawOpeningBalance(configSheet) {
+  if (!configSheet) return "";
+  const value = configSheet.getRange(CONFIG.OPENING_BALANCE_CELL).getValue();
+  const isEmpty = value === "" || value === null || value === undefined;
+  if (!isEmpty) return value;
+
+  // Read-only fallback for sheets still on the legacy B1/B2 layout.
+  const legacyTitle = String(
+    configSheet.getRange("B1").getValue() || "",
+  ).trim();
+  if (legacyTitle === CONFIG.OPENING_BALANCE_TITLE) {
+    const legacyValue = configSheet.getRange("B2").getValue();
+    if (
+      legacyValue !== "" &&
+      legacyValue !== null &&
+      legacyValue !== undefined
+    ) {
+      return legacyValue;
+    }
+  }
+  return value;
+}
+
+/**
+ * Prepares one decoded backup cell for writing to Google Sheets. Blanks become
+ * empty strings; formula-leading strings go through _sanitizeForSheet so Sheets
+ * cannot execute them as formulas; strings starting with a literal apostrophe
+ * gain an extra leading apostrophe because Sheets strips one leading apostrophe
+ * as its plain-text escape prefix. Numbers, booleans and Dates pass through.
+ *
+ * @param {*} value
+ * @returns {*}
+ */
+function _prepareCellForRestoreWrite(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") {
+    if (value.length > 0 && value[0] === "'") {
+      return "'" + value;
+    }
+    return _sanitizeForSheet(value);
+  }
+  return value;
+}
+
+function _replaceTabForRestore(spreadsheet, sheetName, headers, rows) {
+  let sheet = spreadsheet.getSheetByName(sheetName);
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(sheetName);
+  } else {
+    const lastRow = sheet.getLastRow();
+    const lastColumn = sheet.getLastColumn();
+    if (lastRow > 0 && lastColumn > 0) {
+      sheet.getRange(1, 1, lastRow, lastColumn).clearContent();
+    }
+  }
+
+  // Apply the plain-text format to the Date column before writing data rows,
+  // matching saveData/_sortSheetByDate so YYYY-MM-DD strings stay strings.
+  const dateCol = headers.indexOf("Date") + 1;
+  if (dateCol > 0 && rows.length > 0) {
+    sheet.getRange(2, dateCol, rows.length, 1).setNumberFormat("@");
+  }
+
+  const grid = new Array(rows.length + 1);
+  grid[0] = headers.slice();
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    const preparedRow = new Array(headers.length);
+    for (let c = 0; c < headers.length; c++) {
+      preparedRow[c] = _prepareCellForRestoreWrite(row[c]);
+    }
+    grid[r + 1] = preparedRow;
+  }
+
+  sheet.getRange(1, 1, grid.length, headers.length).setValues(grid);
+}
+
+function _writeOpeningBalanceForRestore(spreadsheet, openingBalance) {
+  let configSheet = spreadsheet.getSheetByName(CONFIG.CONFIG_SHEET);
+  if (!configSheet) {
+    configSheet = spreadsheet.insertSheet(CONFIG.CONFIG_SHEET);
+  }
+
+  // Migrate legacy B1/B2 layout safely without ever overwriting A2 (admin
+  // passkey) or a real viewer passkey in B2. When B1 is "Initial Balance", B2
+  // held the old balance rather than a viewer passkey, so clear B2 before
+  // relabelling B1 to "View Only Passkey".
+  const legacyTitle = String(
+    configSheet.getRange("B1").getValue() || "",
+  ).trim();
+  if (legacyTitle === CONFIG.OPENING_BALANCE_TITLE) {
+    const legacyBalanceCell = configSheet.getRange("B2");
+    const legacyValue = legacyBalanceCell.getValue();
+    if (
+      legacyValue !== "" &&
+      legacyValue !== null &&
+      legacyValue !== undefined
+    ) {
+      legacyBalanceCell.clearContent();
+    }
+  }
+
+  configSheet
+    .getRange(1, 1, 1, 3)
+    .setValues([
+      [
+        CONFIG.API_KEY_TITLE,
+        CONFIG.VIEW_ONLY_API_KEY_TITLE,
+        CONFIG.OPENING_BALANCE_TITLE,
+      ],
+    ]);
+
+  const balanceCell = configSheet.getRange(CONFIG.OPENING_BALANCE_CELL);
+  const preparedBalance = _prepareCellForRestoreWrite(openingBalance);
+  balanceCell.setNumberFormat(
+    typeof openingBalance === "string" && openingBalance !== ""
+      ? "@"
+      : "General",
+  );
+  balanceCell.setValue(preparedBalance);
+}
+
+function _readRawTabForVerification(spreadsheet, sheetName, expectedHeaders) {
+  const sheet = spreadsheet.getSheetByName(sheetName);
+  if (!sheet) {
+    return {
+      success: false,
+      message: "Verification failed: sheet '" + sheetName + "' is missing.",
+    };
+  }
+
+  const lastRow = sheet.getLastRow();
+  const lastColumn = sheet.getLastColumn();
+  if (lastRow === 0 || lastColumn !== expectedHeaders.length) {
+    return {
+      success: false,
+      message:
+        "Verification failed: sheet '" +
+        sheetName +
+        "' has unexpected dimensions.",
+    };
+  }
+
+  const actualHeaders = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];
+  if (!_headersMatchExact(actualHeaders, expectedHeaders)) {
+    return {
+      success: false,
+      message:
+        "Verification failed: sheet '" + sheetName + "' headers do not match.",
+    };
+  }
+
+  if (lastRow === 1) {
+    return { success: true, rows: [] };
+  }
+
+  const rows = sheet
+    .getRange(2, 1, lastRow - 1, expectedHeaders.length)
+    .getValues();
+  return { success: true, rows: rows };
 }

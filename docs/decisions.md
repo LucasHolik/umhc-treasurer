@@ -756,3 +756,175 @@ the saved state as soon as the data reloads. Sorting is not a commitment step,
 so Option (c) would be surprising after a save.
 
 **Decided by.** User, 2026-12-19 (request); implemented in Phase 10, part 1.
+
+### D-027: Backup and restore live in the spreadsheet-bound Apps Script
+
+**Question.** Should backup and restore be reinstated, and where should they
+run?
+
+**Context.** D-016 dropped backup and restore on 2026-11-08. The user has now
+asked for a downloadable backup and a restore that can rebuild the database
+from it, and agrees that restore should be owner-only. The static frontend
+reaches the backend through signed JSONP GET requests. Restoring a whole file
+over that route would need a large upload, chunking and a new public
+destructive action. The Apps Script project is already bound to the
+spreadsheet and shares its script lock.
+
+**Options.**
+
+1. **Add download and restore routes to the public JSONP API.** Convenient
+   from the main app, but a large restore cannot be one request; chunking
+   exposes partial states and adds a destructive public surface.
+2. **Put both tools in the bound spreadsheet's Apps Script project.** A custom
+   menu opens an Apps Script sidebar. The browser talks to the script with
+   `google.script.run`, so no file or restore call crosses the public JSONP
+   route. The owner must open the spreadsheet to use the tools.
+3. **Deploy a separate owner-only Apps Script web app.** This also avoids
+   JSONP, but adds a second deployment and access rule and loses the natural
+   bound-script menu. It must share a script project with the backend to share
+   its lock.
+
+**Choice.** Option 2. Both **Download backup** and **Restore from backup** live
+in the same spreadsheet-bound Apps Script project. No restore action is added
+to `Code.gs` or any public action allow-list, and the static frontend is
+unchanged. Owner-only access comes from keeping edit access to the
+spreadsheet and its script with the owner; helpers continue to use the web
+app. Anyone who can edit the script can change it, so a passkey-based check
+would not improve that boundary.
+
+**Reason.** This removes the JSONP upload problem, keeps the destructive
+operation off the internet, and lets restore use the same script lock and
+marker as the backend. It also gives the owner one place to download a backup,
+validate a file and restore it.
+
+**Supersedes.** D-016.
+
+**Decided by.** User, 2026-12-25.
+
+### D-028: The backup is a versioned JSON snapshot of the app's own data
+
+**Question.** What should a backup contain, and in what format?
+
+**Context.** The database is four Google Sheets in a spreadsheet. Some of the
+values returned to the frontend are derived, split history contains temporary
+PENDING rows, and Config contains plaintext passkeys. AI settings are Script
+Properties, and sessions live in the script cache. A restore must recover
+what the app actually stores, not the merged or sorted view on screen.
+
+**Options.**
+
+1. **Export the `getAppData` response.** Simple, but it omits headers, raw
+   Split Transaction rows, blank-versus-default tag details and dates in
+   their stored form. It is a view, not a faithful backup.
+2. **Export raw app data as JSON, versioned and checked.** Includes the exact
+   stored rows and order for Finances, Tags and Split Transactions, plus the
+   opening balance, under a format name and version with a timestamp and
+   checksum. Secrets, caches, Script Properties, PENDING rows and unrelated
+   tabs are excluded.
+3. **Export raw app data as TOML.** Readable, but TOML lacks null and is
+   awkward for arrays of records and typed dates. It would add conversion
+   rules for no benefit.
+
+**Choice.** Option 2. A UTF-8 `.json` file has `format`
+`umhc-treasurer-backup`, `version: 1`, `exportedAt` in ISO UTC,
+`data: { finances, tags, splitTransactions, openingBalance }` and a SHA-256
+`checksum` over the canonical format and data. Each sheet has an ordered
+`headers` array and an array of rows. Values use JSON strings, finite numbers,
+booleans and `null`; Date values use an explicit tagged encoding so they can
+be revived, and unsupported cell values fail the export. Rows keep their
+stored order. PENDING split rows are omitted from both export and restore.
+The file limit is 25 MiB, with a clear error rather than truncation.
+
+The file contains no passkeys, session data, cache entries, AI provider
+settings or unrelated tabs. It is plaintext financial data and must be kept
+somewhere other than only the Google Drive account it protects. Version 1
+accepts only the current headers; any future schema change needs a new
+version and an explicit migration.
+
+**Reason.** A backup must round-trip the database rather than a screen. JSON
+is native to Apps Script and the browser, represents blanks and dates
+explicitly, and can be validated before restore. Excluding secrets prevents a
+backup file from becoming a new credential leak.
+
+**Decided by.** Overseer, 2026-12-25, within the approved direction.
+
+### D-029: Restore is fail-closed, confirmed and rerunnable
+
+**Question.** How should restore behave if writing several tabs fails partway
+through?
+
+**Context.** Apps Script cannot make a multi-sheet replacement atomic.
+Calling the ordinary save helpers would change timestamps, re-sort rows, mint
+new IDs and route the import through normal business logic. A rollback is
+another sequence of writes that can itself fail. The app must never show a
+half-restored database as valid.
+
+**Options.**
+
+1. **Clear and write with the existing helpers, then try to roll back on
+   error.** This was the shape of the old prototype. A failed rollback leaves
+   data visible and the restore cannot be retried deterministically.
+2. **Stage the restore in temporary sheets and swap them.** This reduces the
+   damaged window, but the rename and delete steps are still not atomic and
+   add a second recovery protocol.
+3. **Lock, mark restore in progress, replace in place, verify, then clear the
+   mark.** Validation and confirmation happen before any write. The marker is
+   cleared only after a read-back matches the backup. If anything fails, the
+   marker stays; the app refuses normal data actions, and running the same
+   restore again completes it.
+
+**Choice.** Option 3. Restore runs inside the same script lock as the backend,
+sets a persistent Script Properties marker before its first write and clears
+it only after verification. It requires the exact confirmation phrase
+`RESTORE`, writes only the three app data tabs and Config's opening balance,
+leaves the passkeys and unrelated tabs alone, and uses raw writers that
+sanitise formula-leading strings and preserve dates and blank values. A failed
+restore is not automatically rolled back. While the marker is set, the public
+API refuses data reads, writes, tag suggestions and login, because login
+performs Config layout upkeep. Ping and logout remain available. A new restore
+is still allowed so an interrupted restore can be repeated from the same file.
+
+**Reason.** The failure mode is safe and honest: partial data is never shown
+as normal data, and recovery is the same validated operation repeated. This is
+simpler and more reliable than maintaining a second rollback path that shares
+the same failure modes.
+
+**Decided by.** Overseer, 2026-12-25, within the approved direction.
+
+### D-030: Serialise `suggestTags` tag read and `login` with the script lock
+
+**Question.** Phase 11, Part 3 requires checking the restore marker under the
+same script lock as every protected action, including `login` and
+`suggestTags`'s tag read (releasing the lock before the external AI call). That
+conflicts with the existing test `"suggestTags takes no script lock"` in
+`tests/backend/ai.test.js` (lines 672 to 688). Should we update that test to
+reflect the new locking contract, or leave `suggestTags` unlocked?
+
+**Context.** `tests/backend/ai.test.js:672-688` held the script lock with
+`backend.helpers.holdScriptLock()` and called
+`backend.request("suggestTags", ...)` without logging in beforehand, asserting
+that the request succeeded while the lock was held. Phase 11, Part 3 (D-029)
+requires serialising the restore-marker check under the script lock for `login`
+(which performs Config layout upkeep) and for `suggestTags`'s tag read (while
+still releasing the lock before calling `UrlFetchApp.fetch`).
+
+**Options.**
+
+1. Keep the locked marker check for `login` and `suggestTags`'s tag read, and
+   update `tests/backend/ai.test.js:672-688` to verify both that `suggestTags`
+   returns `"System is busy"` while the lock is held and that the script lock is
+   released before calling `UrlFetchApp.fetch`.
+2. Leave `suggestTags` (and/or `login`) outside the script lock, keeping the
+   existing test untouched at the cost of a restore-marker race window.
+
+**Choice.** Option 1. `login` and the short marker + tag-read step of
+`suggestTags` run inside `Service_Lock.withScriptLock`; `suggestTags` releases
+the lock before calling the AI provider. `tests/backend/ai.test.js` replaces
+`"suggestTags takes no script lock"` accordingly, as documented in
+`docs/plan.md` Phase 11, Part 3.
+
+**Reason.** Closes the restore race window as required by D-029 while keeping
+the Phase 6 guarantee that slow external AI provider calls never hold the
+script lock or block saves.
+
+**Decided by.** User, 2026-12-26.

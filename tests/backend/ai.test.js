@@ -669,22 +669,60 @@ test("settings are read on every call rather than cached", (t) => {
   assert.equal(sentBody(backend.urlFetch.calls[1]).model, "deepseek-reasoner");
 });
 
-test("suggestTags takes no script lock", (t) => {
+test("suggestTags returns System is busy while another execution holds the script lock", (t) => {
   const backend = createAiBackend(t);
   configure(backend);
+  backend.login("admin");
   backend.urlFetch.queueResponse(openAiReply([]));
 
-  // Another execution holds the lock. A write would wait or fail; this action
-  // writes nothing, so it must still run.
+  // Another execution holds the lock. Under D-030, suggestTags checks the
+  // restore marker and reads tags under the script lock before releasing it.
   backend.helpers.holdScriptLock();
   try {
     const response = backend.request("suggestTags", rowsParam([ROW]));
 
-    assert.equal(response.success, true);
-    assert.equal(backend.urlFetch.calls.length, 1);
+    assert.deepEqual(response, {
+      success: false,
+      message: "System is busy. Please try again.",
+    });
+    assert.equal(backend.urlFetch.calls.length, 0);
   } finally {
     backend.helpers.releaseScriptLock();
   }
+});
+
+test("suggestTags releases the script lock before calling UrlFetchApp.fetch", (t) => {
+  const backend = createAiBackend(t);
+  configure(backend);
+  backend.login("admin");
+
+  let lockHeldDuringFetch = null;
+  let lockDepthDuringFetch = null;
+  const acquisitionsBefore = backend.helpers.getScriptLockAcquisitions();
+  backend.urlFetch.queueResponse({
+    ...openAiReply([]),
+    onFetch() {
+      lockHeldDuringFetch = backend.helpers.isScriptLockHeld();
+      lockDepthDuringFetch = backend.helpers.getScriptLockDepth();
+    },
+  });
+
+  const response = backend.request("suggestTags", rowsParam([ROW]));
+
+  assert.equal(response.success, true);
+  assert.equal(backend.urlFetch.calls.length, 1);
+  assert.equal(
+    backend.helpers.getScriptLockAcquisitions(),
+    acquisitionsBefore + 1,
+    "suggestTags acquires the script lock once for the marker check and tag read",
+  );
+  assert.equal(
+    lockHeldDuringFetch,
+    false,
+    "the script lock is released before calling UrlFetchApp.fetch",
+  );
+  assert.equal(lockDepthDuringFetch, 0);
+  assert.equal(backend.helpers.isScriptLockHeld(), false);
 });
 
 test("the key never appears in the action response or getAppData", (t) => {

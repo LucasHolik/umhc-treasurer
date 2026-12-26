@@ -1,7 +1,22 @@
 // google-apps-script/Config.gs
 
+const FINANCE_HEADERS = [
+  "Document",
+  "Time-uploaded",
+  "Date",
+  "Description",
+  "Trip/Event",
+  "Category",
+  "Income",
+  "Expense",
+  "Type",
+  "Split Group ID",
+];
+
 const CONFIG = {
   SHEET_NAME: "Finances",
+  TAGS_SHEET_NAME: "Tags",
+  SPLIT_SHEET_NAME: "Split Transactions",
   CONFIG_SHEET: "Config",
   API_KEY_TITLE_CELL: "A1",
   API_KEY_CELL: "A2",
@@ -16,18 +31,25 @@ const CONFIG = {
   // well below the client timeouts in src/services/api.service.js
   // (30 s reads, 60 s writes).
   LOCK_TIMEOUT_MS: 10000,
-  HEADERS: [
-    "Document",
-    "Time-uploaded",
-    "Date",
-    "Description",
-    "Trip/Event",
-    "Category",
-    "Income",
-    "Expense",
-    "Type",
-    "Split Group ID",
-  ],
+  HEADERS: FINANCE_HEADERS,
+  TAGS_HEADERS: ["Trip/Event", "Type", "Status", "Category", "Type List"],
+  SPLIT_HEADERS: [...FINANCE_HEADERS, "Split Type", "Split Date"],
+  SPLIT_TYPES: {
+    SOURCE: "SOURCE",
+    CHILD: "CHILD",
+    PENDING: "PENDING",
+  },
+  TRIP_STATUSES: ["Active", "Completed", "Investment", "Completed Investment"],
+};
+
+// Backup and restore (Phase 11). Runs only through the bound spreadsheet UI,
+// never via the public JSONP API (D-027, D-028, D-029).
+const BACKUP_CONFIG = {
+  FORMAT: "umhc-treasurer-backup",
+  VERSION: 1,
+  MAX_BYTES: 25 * 1024 * 1024, // 25 MiB
+  CONFIRMATION_PHRASE: "RESTORE",
+  PROPERTY_RESTORE_IN_PROGRESS: "BACKUP_RESTORE_IN_PROGRESS",
 };
 
 // AI tag suggestions (Phase 6). The provider name, model and key live in

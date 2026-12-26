@@ -44,6 +44,34 @@ function isActionAllowed(action, role) {
   return false;
 }
 
+const RESTORE_IN_PROGRESS_MESSAGE =
+  "Database restore in progress. Please try again after the spreadsheet owner finishes.";
+
+function _restoreBlockedResponse() {
+  if (
+    typeof Service_Backup !== "undefined" &&
+    Service_Backup.getStatus().restoreInProgress
+  ) {
+    return {
+      success: false,
+      message: RESTORE_IN_PROGRESS_MESSAGE,
+    };
+  }
+  return null;
+}
+
+// Serialises the restore-marker check with the same script lock as the
+// protected action so a request waiting behind a failed restore is still
+// refused rather than running against partial data (D-029). Re-entrant locks
+// in the underlying services nest cleanly inside this outer lock.
+function _runProtectedAction(fn) {
+  return Service_Lock.withScriptLock(() => {
+    const blocked = _restoreBlockedResponse();
+    if (blocked) return blocked;
+    return fn();
+  });
+}
+
 // Main entry point
 function doGet(e) {
   try {
@@ -77,7 +105,7 @@ function doGet(e) {
     let response;
     switch (action) {
       case "login":
-        response = Service_Auth.login(role);
+        response = _runProtectedAction(() => Service_Auth.login(role));
         break;
       case "ping":
         response = { success: true, role: role };
@@ -100,15 +128,15 @@ function doGet(e) {
               message: "Invalid data parameter: " + validation.message,
             };
           } else {
-            response = Service_Sheet.saveData(e);
+            response = _runProtectedAction(() => Service_Sheet.saveData(e));
           }
         }
         break;
       case "getData":
-        response = Service_Sheet.getData();
+        response = _runProtectedAction(() => Service_Sheet.getData());
         break;
       case "getAppData":
-        response = getAppData();
+        response = _runProtectedAction(() => getAppData());
         break;
       case "suggestTags":
         if (!e?.parameter?.rows) {
@@ -124,6 +152,9 @@ function doGet(e) {
               message: "Invalid rows parameter: " + validation.message,
             };
           } else {
+            // Service_AI.suggestTags checks the restore marker and reads tags
+            // under the script lock, then releases the lock before calling the
+            // external AI provider (D-029, D-030).
             response = Service_AI.suggestTags(e);
           }
         }
@@ -135,10 +166,12 @@ function doGet(e) {
             message: "Missing required parameters: type, value",
           };
         } else {
-          response = Service_Tags.addTag(
-            e?.parameter?.type,
-            e?.parameter?.value,
-            e?.parameter?.extraData,
+          response = _runProtectedAction(() =>
+            Service_Tags.addTag(
+              e?.parameter?.type,
+              e?.parameter?.value,
+              e?.parameter?.extraData,
+            ),
           );
         }
         break;
@@ -156,7 +189,9 @@ function doGet(e) {
               message: "Invalid data parameter: " + validation.message,
             };
           } else {
-            response = Service_Sheet.updateExpenses(e);
+            response = _runProtectedAction(() =>
+              Service_Sheet.updateExpenses(e),
+            );
           }
         }
         break;
@@ -167,7 +202,7 @@ function doGet(e) {
             message: "Missing required parameters: type, value",
           };
         } else {
-          response = Service_Tags.deleteTag(e);
+          response = _runProtectedAction(() => Service_Tags.deleteTag(e));
         }
         break;
       case "renameTag":
@@ -181,7 +216,7 @@ function doGet(e) {
             message: "Missing required parameters: type, oldValue, newValue",
           };
         } else {
-          response = Service_Tags.renameTag(e);
+          response = _runProtectedAction(() => Service_Tags.renameTag(e));
         }
         break;
       case "processTagOperations":
@@ -201,12 +236,14 @@ function doGet(e) {
               message: "Invalid operations parameter: " + validation.message,
             };
           } else {
-            response = Service_Tags.processTagOperations(e);
+            response = _runProtectedAction(() =>
+              Service_Tags.processTagOperations(e),
+            );
           }
         }
         break;
       case "getOpeningBalance":
-        response = Service_Sheet.getOpeningBalance();
+        response = _runProtectedAction(() => Service_Sheet.getOpeningBalance());
         break;
       case "saveOpeningBalance":
         if (
@@ -218,7 +255,9 @@ function doGet(e) {
             message: "Missing required parameter: balance",
           };
         } else {
-          response = Service_Sheet.saveOpeningBalance(e);
+          response = _runProtectedAction(() =>
+            Service_Sheet.saveOpeningBalance(e),
+          );
         }
         break;
       case "splitTransaction":
@@ -235,7 +274,7 @@ function doGet(e) {
               message: "Invalid data parameter: " + validation.message,
             };
           } else {
-            response = Service_Split.processSplit(e);
+            response = _runProtectedAction(() => Service_Split.processSplit(e));
           }
         }
         break;
@@ -246,7 +285,7 @@ function doGet(e) {
             message: "Missing required parameter: groupId",
           };
         } else {
-          response = Service_Split.revertSplit(e);
+          response = _runProtectedAction(() => Service_Split.revertSplit(e));
         }
         break;
       case "editSplit":
@@ -263,7 +302,7 @@ function doGet(e) {
               message: "Invalid data parameter: " + validation.message,
             };
           } else {
-            response = Service_Split.editSplit(e);
+            response = _runProtectedAction(() => Service_Split.editSplit(e));
           }
         }
         break;
@@ -274,7 +313,7 @@ function doGet(e) {
             message: "Missing required parameter: groupId",
           };
         } else {
-          response = Service_Split.getSplitGroup(e);
+          response = _runProtectedAction(() => Service_Split.getSplitGroup(e));
         }
         break;
       case "getSplitHistory":
@@ -286,7 +325,9 @@ function doGet(e) {
         if (!e?.parameter) {
           response = { success: false, message: "Missing parameters" };
         } else {
-          response = Service_Split.getSplitHistory(e);
+          response = _runProtectedAction(() =>
+            Service_Split.getSplitHistory(e),
+          );
         }
         break;
       default:

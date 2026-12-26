@@ -15,19 +15,22 @@ Follow these steps to set up your own backend instance.
 
 1. In the spreadsheet, go to **Extensions** > **Apps Script**.
 2. Delete any default code in the `Code.gs` file.
-3. Copy the contents of each `.gs` file in this directory into the Apps Script editor. You should create separate files in the editor for each:
+3. Copy the contents of every `.gs` file in this directory into separate script files (**+** > **Script**) in the Apps Script editor:
+   - `Backup.gs`
    - `Code.gs`
    - `Config.gs`
    - `Service_AI.gs`
    - `Service_Auth.gs`
+   - `Service_Backup.gs`
    - `Service_Lock.gs`
    - `Service_Session.gs`
    - `Service_Sheet.gs`
    - `Service_Split.gs`
    - `Service_Tags.gs`
-4. Click the **Save** icon (disk) or press `Cmd/Ctrl + S`.
+4. Create one HTML file (**+** > **HTML**) named `BackupUI` (Apps Script stores it as `BackupUI.html`) and paste the contents of `BackupUI.html` into it.
+5. Click the **Save** icon (disk) or press `Cmd/Ctrl + S`.
 
-> **Updating an existing deployment:** after pasting changed `.gs` files (or adding a new one such as `Service_Lock.gs`), the web app keeps serving the old code until you **redeploy**: **Deploy** > **Manage deployments** > edit (pencil) > **Version: New version** > **Deploy**. Editing the existing deployment keeps the same Web App URL. Afterwards, log out and back in once: login runs the Config sheet layout check (legacy balance migration and title cells), which reads no longer do.
+> **Updating an existing deployment:** after pasting changed `.gs` files or `BackupUI.html`, the web app keeps serving the old code until you **redeploy**: **Deploy** > **Manage deployments** > edit (pencil) > **Version: New version** > **Deploy**. Editing the existing deployment keeps the same Web App URL. Redeploying is essential after updating backup and restore so the restore-in-progress guard in `Code.gs` and `Service_AI.gs` is live on the public web app. Afterwards, log out and back in once: login runs the Config sheet layout check (legacy balance migration and title cells), which reads no longer do.
 
 > **Adding a file that uses a new Google service:** a redeploy does not grant new permissions and a web-app request cannot show a consent screen. `Service_AI.gs` uses `UrlFetchApp`, so after saving it run **`authorizeAi`** once from the editor (function dropdown > **Run**) and approve "Connect to an external service". The AI suggestions keep failing with a permission message until you do.
 
@@ -145,6 +148,72 @@ current tag lists are sent to the provider; amounts are not. The provider is
 also told which trips are current and which are past, and it may decline to
 suggest a tag. Nothing is sent until then, and viewers cannot use the feature.
 
+### 6. Backup and restore (owner only)
+
+Backup and restore runs inside the spreadsheet through a bound-script custom
+menu and sidebar. It uses Apps Script's own `google.script.run` channel and
+adds no routes to the public web app API.
+
+- **Owner-only boundary:** keep the Google Sheet and its Apps Script project
+  editable by the owner only. Helpers should continue to use the static web app
+  with the full-access or view-only passkeys rather than editing the sheet or
+  script.
+- **Open the tool:** reload or reopen the spreadsheet after saving the script
+  files, then choose **Backup and restore** > **Open backup and restore**.
+- **Download a backup:** click **Download backup** to save a local `.json`
+  snapshot directly to your device. Nothing is written to Google Drive. The file
+  contains all app data (`Finances`, `Tags`, `Split Transactions` excluding
+  temporary `PENDING` rows, and `Config` opening balance) with a SHA-256
+  checksum, and excludes passkeys, sessions, AI provider keys and unrelated
+  tabs. Because it is **plaintext financial data**, store copies somewhere other
+  than only the same Google Drive account it protects (for example an encrypted
+  local drive or a password manager attachment).
+- **Restore from a backup:** choose a `.json` backup file, review the exported
+  timestamp, row counts and any warnings, type `RESTORE`, and confirm. Restore
+  replaces `Finances`, `Tags`, `Split Transactions` and the `Config` opening
+  balance while preserving passkeys and any unrelated tabs. While a restore runs
+  (or if a restore fails partway through), a persistent Script Properties marker
+  causes the public web app to refuse reads, writes, tag suggestions and login
+  (ping and logout remain available); running the same backup restore again
+  completes recovery and clears the marker. After a successful restore, reload
+  the main web app.
+
+#### Recovering into a fresh spreadsheet
+
+1. Create a new blank Google Sheet and open **Extensions** > **Apps Script**.
+2. Paste all eleven `.gs` files and create the `BackupUI` HTML file
+   (`BackupUI.html`) as in Step 2, then save.
+3. Create a **Config** tab and set your passkeys (`A1`: `Passkey`, `A2`:
+   full-access passkey; `B1`: `View Only Passkey`, `B2`: optional view-only
+   passkey; `C1`: `Initial Balance`), because passkeys are never included in the
+   backup file.
+4. Reload the spreadsheet, open **Backup and restore** > **Open backup and
+   restore**, choose your `.json` backup file, review the preview, type
+   `RESTORE` and confirm.
+5. Deploy (or redeploy) the web app as in Step 4. If the Web App URL changed,
+   update the connection URL in the frontend. Re-enter any optional AI Script
+   Properties from Step 5 and run `authorizeAi` once if using AI tag
+   suggestions.
+
+#### Manual verification checklist in Google Sheets
+
+Automated tests cover the backend logic and simulate the sidebar in Node, so run
+these checks directly in Google Sheets after pasting the files and redeploying:
+
+- [ ] Reopen the spreadsheet and confirm the **Backup and restore** menu appears
+      with **Open backup and restore**.
+- [ ] Open the sidebar, click **Download backup**, and inspect the downloaded
+      `.json` file (verifying transactions, tags, splits, opening balance, and
+      no passkeys or AI keys).
+- [ ] Restore the backup into a modified copy of the spreadsheet and confirm the
+      original rows, tags, splits and opening balance return while passkeys and
+      unrelated tabs are preserved.
+- [ ] Confirm your passkeys still log in to the web app afterwards.
+- [ ] Choose an invalid or tampered `.json` file and confirm validation details
+      are shown with no change to the sheet.
+- [ ] Confirm that cancelling, leaving confirmation blank, or typing a phrase
+      other than `RESTORE` does not run a restore.
+
 ## 🛡️ Security Architecture
 
 This backend uses a custom security layer designed for "Serverless" static sites:
@@ -158,12 +227,15 @@ This backend uses a custom security layer designed for "Serverless" static sites
 
 ## 📂 File Structure
 
-- **`Code.gs`**: The main entry point (`doGet`). Routes requests to the appropriate service.
-- **`Config.gs`**: Central configuration (Sheet names, column constants, AI provider registry).
-- **`Service_AI.gs`**: Tag suggestions. Reads the provider settings, builds the prompt, calls the provider and validates the reply. The only file that uses `PropertiesService` and `UrlFetchApp`.
+- **`Backup.gs`**: Thin bound-script entry points (`onOpen`, `openBackupSidebar`, and `google.script.run` callbacks for backup and restore). Exposes no public JSONP actions.
+- **`BackupUI.html`**: Self-contained Google Sheets sidebar UI for downloading backups and previewing/confirming restores.
+- **`Code.gs`**: The main entry point (`doGet`). Routes requests to the appropriate service and enforces the locked restore-in-progress guard.
+- **`Config.gs`**: Central configuration (Sheet names, canonical headers, split types, column constants, AI provider registry, backup settings).
+- **`Service_AI.gs`**: Tag suggestions. Reads the AI Script Properties, builds the prompt, calls the provider and validates the reply. The only file that uses `UrlFetchApp`.
 - **`Service_Auth.gs`**: Handles login, signature verification, and security checks.
+- **`Service_Backup.gs`**: Versioned backup format, canonical SHA-256 checksum, preview validation, locked export, and fail-closed restore with Script Properties marker.
 - **`Service_Lock.gs`**: The one place that takes the script lock (`withScriptLock`). Safe to nest, so a write that calls other locked helpers keeps a single lock throughout.
 - **`Service_Session.gs`**: Manages temporary session tokens.
-- **`Service_Sheet.gs`**: Interactions with the main "Finances" ledger.
+- **`Service_Sheet.gs`**: Interactions with the main "Finances" ledger, opening balance, raw backup snapshot/restore writers, and the Sheets menu/sidebar host.
 - **`Service_Tags.gs`**: Manages the "Tags" sheet (Categories, Trips, Types).
 - **`Service_Split.gs`**: Logic for handling split transactions.

@@ -97,8 +97,21 @@ that tag's status or type is being changed and has not been saved. Definition
 of done: the row keeps its position until the change is saved and the data
 reloads, with a regression test.
 
-### Phase 11 and beyond
+### Phase 11: Backup and restore from Google Sheets (done)
 
-To be agreed with the user. Backup and restore is dropped (D-016), and the
-stale `origin/test` branch is left in place. Features go here before any code
-is written, and this file is updated whenever direction or scope changes.
+Completed in pull request #28 and retired to
+[`completed_plan.md`](completed_plan.md). Added an owner-only **Backup and
+restore** custom menu and self-contained sidebar (`BackupUI.html`) in the
+spreadsheet-bound Apps Script project (`Backup.gs`, `Service_Backup.gs`,
+`Service_Sheet.gs`), downloading a versioned, SHA-256 checksummed JSON snapshot
+of all app data without Drive writes and restoring it fail-closed behind a
+Script Properties restore marker (`BACKUP_RESTORE_IN_PROGRESS`) and locked
+`Code.gs` / `Service_AI.gs` guards while preserving passkeys and unrelated tabs
+(D-027 to D-030). No public JSONP route was added and `src/` is unchanged. The
+full suite passes 571 tests, formatting is clean, and the user verified the
+deployed tool in Google Sheets.
+
+### Phase 12 and beyond
+
+To be agreed with the user. Features go here before any code is written, and
+this file is updated whenever direction or scope changes.
