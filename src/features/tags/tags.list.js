@@ -18,7 +18,15 @@ import {
   getNextTripStatus,
   normaliseTripStatus,
 } from "../../core/trip-status.js";
-import { getCommittedTripSortValues } from "./tags.logic.js";
+import {
+  createDefaultTagFilters,
+  filterVisibleTags,
+  getAvailableTagYears,
+  getCommittedTripSortValues,
+  isTagFilterActive,
+  normaliseTagFilters,
+} from "./tags.logic.js";
+import TagsFilters from "./tags.filters.js";
 
 const STATUS_DESCRIPTIONS = {
   [TRIP_STATUS.ACTIVE]:
@@ -35,7 +43,7 @@ export default class TagsList {
   constructor(element, callbacks) {
     this.element = element;
     this.callbacks = callbacks || {};
-    // callbacks: { onEditModeToggle, onSave, onTagClick, onTagAdd, onTagDelete, onTagRename, onUpdateTripType, onUpdateTripStatus, onTimeframeChange }
+    // callbacks: { onEditModeToggle, onSave, onTagClick, onTagAdd, onTagDelete, onTagRename, onUpdateTripType, onUpdateTripStatus, onTimeframeChange, onStatusFilterChange, onYearsFilterChange, onCurrentYearToggle, onResetFilters }
 
     // Local state for filtering within the list view
     this.searchTerms = {
@@ -44,6 +52,9 @@ export default class TagsList {
       Type: "",
     };
     this.activeTab = "Type"; // Default tab
+    this.filterState = null;
+    this.tagsFilters = null;
+    this.filtersSlot = null;
     this.modal = new ModalComponent();
     this.tagSelector = new TagSelector();
     this.mobileMediaQuery = window.matchMedia("(max-width: 768px)");
@@ -90,7 +101,55 @@ export default class TagsList {
     }
   }
 
+  destroyFilters() {
+    if (this.tagsFilters && typeof this.tagsFilters.destroy === "function") {
+      this.tagsFilters.destroy();
+    }
+    this.tagsFilters = null;
+    this.filtersSlot = null;
+  }
+
+  resolveFilterState() {
+    if (this.filterState) {
+      let fallbackYears = null;
+      const getFallback = () => {
+        if (!fallbackYears) {
+          fallbackYears = getAvailableTagYears(this.tagsData, this.queue);
+        }
+        return fallbackYears;
+      };
+      const availableYears = Array.isArray(this.filterState.availableYears)
+        ? this.filterState.availableYears
+        : getFallback().availableYears;
+      const currentYear =
+        this.filterState.currentYear !== undefined
+          ? this.filterState.currentYear
+          : getFallback().currentYear;
+      const filters = normaliseTagFilters(
+        this.filterState.filters,
+        availableYears,
+      );
+      const isFilterActive =
+        this.filterState.isFilterActive !== undefined
+          ? Boolean(this.filterState.isFilterActive)
+          : isTagFilterActive(filters, "all_time", availableYears);
+      return { filters, availableYears, currentYear, isFilterActive };
+    }
+
+    const { availableYears, currentYear } = getAvailableTagYears(
+      this.tagsData,
+      this.queue,
+    );
+    return {
+      filters: createDefaultTagFilters(),
+      availableYears,
+      currentYear,
+      isFilterActive: false,
+    };
+  }
+
   destroy() {
+    this.destroyFilters();
     if (this.clickHandler) {
       this.element.removeEventListener("click", this.clickHandler);
     }
@@ -132,6 +191,7 @@ export default class TagsList {
       this.timeframe,
       this.tagsData,
       this.canEdit,
+      this.filterState,
     );
   }
 
@@ -145,6 +205,7 @@ export default class TagsList {
     timeframe,
     tagsData,
     canEdit = this.canEdit,
+    filterState = this.filterState,
   ) {
     this.isEditMode = isEditMode;
     this.localTags = localTags;
@@ -155,6 +216,7 @@ export default class TagsList {
     this.timeframe = timeframe;
     this.tagsData = tagsData; // Used for type selector options and initial completed list
     this.canEdit = canEdit;
+    this.filterState = filterState;
 
     let actionButtons = [];
     if (!this.canEdit) {
@@ -458,6 +520,42 @@ export default class TagsList {
       ? "Review and maintain trip, type, and category tags."
       : "Review trip, type, and category tags.";
 
+    const showFilters =
+      this.activeTab === "Type" || this.activeTab === "Trip/Event";
+
+    if (!showFilters) {
+      this.destroyFilters();
+    } else {
+      if (this.filtersSlot && !this.element.contains(this.filtersSlot)) {
+        this.destroyFilters();
+      }
+      if (!this.filtersSlot || !this.tagsFilters) {
+        this.filtersSlot = el("div", { className: "tags-filters-slot" });
+        this.tagsFilters = new TagsFilters(this.filtersSlot, {
+          onStatusChange: (statuses) => {
+            if (this.callbacks.onStatusFilterChange) {
+              this.callbacks.onStatusFilterChange(statuses);
+            }
+          },
+          onYearsChange: (years) => {
+            if (this.callbacks.onYearsFilterChange) {
+              this.callbacks.onYearsFilterChange(years);
+            }
+          },
+          onCurrentYearToggle: () => {
+            if (this.callbacks.onCurrentYearToggle) {
+              this.callbacks.onCurrentYearToggle();
+            }
+          },
+          onReset: () => {
+            if (this.callbacks.onResetFilters) {
+              this.callbacks.onResetFilters();
+            }
+          },
+        });
+      }
+    }
+
     const section = el(
       "div",
       { className: "section tags-section" },
@@ -483,6 +581,7 @@ export default class TagsList {
       mobileToolbar,
       desktopControls ? desktopControls.tabsContainer : null,
       desktopControls ? desktopControls.searchRow : null,
+      showFilters ? this.filtersSlot : null,
       el(
         "div",
         { className: "tags-container" },
@@ -491,6 +590,19 @@ export default class TagsList {
     );
 
     replace(this.element, section);
+
+    if (showFilters && this.tagsFilters) {
+      const resolvedFilters = this.resolveFilterState();
+      this.tagsFilters.render({
+        statuses: resolvedFilters.filters.statuses,
+        years: resolvedFilters.filters.years,
+        availableYears: resolvedFilters.availableYears,
+        currentYear: resolvedFilters.currentYear,
+        isFilterActive: resolvedFilters.isFilterActive,
+        isMobile: this.isMobile,
+      });
+    }
+
     this.renderActiveTable();
   }
 
@@ -507,17 +619,30 @@ export default class TagsList {
     const tripStatusMap = this.tripStatusMap || {};
 
     const searchTerm = this.searchTerms[type] || "";
+    const activeFilters = this.filterState?.filters || null;
 
-    let visibleTags = tagsList.filter((tag) =>
-      tag.toLowerCase().includes(searchTerm.toLowerCase()),
-    );
+    const visibleTags = filterVisibleTags({
+      tagType: type,
+      tagsList,
+      stats: this.stats,
+      tagsData: this.tagsData,
+      queue: this.queue,
+      filters: activeFilters,
+      timeframe: this.timeframe,
+      isEditMode: this.isEditMode,
+      searchTerm,
+    });
 
+    const statsBucket = this.stats?.[type];
     const data = visibleTags.map((tag) => {
-      const tagStats = this.stats?.[type]?.[tag] || {
-        count: 0,
-        income: 0,
-        expense: 0,
-      };
+      const tagStats =
+        statsBucket && Object.prototype.hasOwnProperty.call(statsBucket, tag)
+          ? statsBucket[tag]
+          : {
+              count: 0,
+              income: 0,
+              expense: 0,
+            };
       const net = tagStats.income - tagStats.expense;
 
       let row = {
@@ -530,8 +655,18 @@ export default class TagsList {
       };
 
       if (type === "Trip/Event") {
-        row.tripType = this.tripTypeMap?.[tag] || "";
-        row.status = normaliseTripStatus(tripStatusMap[tag]);
+        row.tripType =
+          this.tripTypeMap &&
+          Object.prototype.hasOwnProperty.call(this.tripTypeMap, tag)
+            ? this.tripTypeMap[tag] || ""
+            : "";
+        const rawStatus = Object.prototype.hasOwnProperty.call(
+          tripStatusMap,
+          tag,
+        )
+          ? tripStatusMap[tag]
+          : undefined;
+        row.status = normaliseTripStatus(rawStatus);
         const committed = getCommittedTripSortValues(
           this.tagsData,
           tag,
@@ -1113,17 +1248,7 @@ export default class TagsList {
     // Tab Switching
     if (target.classList.contains("tab-btn")) {
       this.activeTab = target.dataset.tab;
-      this.render(
-        this.isEditMode,
-        this.localTags,
-        this.queue,
-        this.stats,
-        this.tripTypeMap,
-        this.tripStatusMap,
-        this.timeframe,
-        this.tagsData,
-        this.canEdit,
-      );
+      this.rerender();
       return;
     }
 

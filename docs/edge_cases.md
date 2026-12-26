@@ -1512,3 +1512,22 @@ network fetch of `modal.css` (longer than one microtask).
 **Status.** Not handled beyond a single-microtask dismissal guard in
 `src/features/tags/tags.filters.js`. If `modal.css` takes multiple turns to
 load on first open, the alert dialog may still appear until dismissed. Low.
+
+### E-124: Preserving `TagsFilters` state across re-renders and tearing down on non-filter views
+
+**Situation.** While the user filters Tags, types in search, or switches
+between **Trip Types** and **Trip/Event Tags**, `TagsList.render()` rebuilds
+the section DOM. Conversely, switching to **Category Tags**, opening the Trip
+Type drill-down (`TagsSubList`), entering saving state, or destroying
+`TagsComponent` removes the filter bar.
+
+**Expected.** Shift+click range anchors (`E-092`) and mobile disclosure
+expanded state survive filter updates, search typing and switches between
+**Trip Types** and **Trip/Event Tags**, while switching to **Category Tags**,
+leaving the list view, or destroying tears down `TagsFilters` cleanly without
+leaking range binders, media-query listeners or open help modals.
+
+**Status.** Handled (`TagsList` reuses its `.tags-filters-slot` DOM node before
+`replace()` so `dom.js` `cleanup()` does not strip `TagsFilters` listeners, and
+`TagsComponent` calls `tagsList.destroyFilters()` on non-list or saving views).
+Tested in `tests/features/tags/tags.filtering.test.js`.

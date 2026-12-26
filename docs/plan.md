@@ -279,4 +279,4 @@ failures, Prettier formatting clean; run in Linux cloud container).
     `tests/features/tags/tags.logic.test.js` pass without modification.
   - Full `npm run check` passes locally with formatting clean.
 - **Existing tests affected:** None.
-- **Status:** `todo`
+- **Status:** `done`

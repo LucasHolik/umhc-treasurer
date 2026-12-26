@@ -58,15 +58,15 @@ Each feature is a class that takes its mount element, subscribes to the store
 and exposes `destroy()`. [`src/App.js`](src/App.js) builds the shell, chooses
 login or app, owns the initial load and enforces role-based routing.
 
-| Feature                                                               | Responsibility                                                                                                                          |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| [`login`](src/features/login/login.component.js)                      | Script URL setup and passkey login.                                                                                                     |
-| [`dashboard`](src/features/dashboard/dashboard.component.js)          | Balance cards, totals and recent transactions over a chosen timeframe.                                                                  |
-| [`transactions`](src/features/transactions/transactions.component.js) | The ledger: filter, sort, inline tag edits, bulk tagging, manual add, split create, edit and revert, split history, AI tag suggestions. |
-| [`tags`](src/features/tags/tags.component.js)                         | Tag manager: list, drill into a tag, assign Types to a Trip, cycle trip status.                                                         |
-| [`analysis`](src/features/analysis/analysis.component.js)             | Charts, tables, CSV export and quick views. `analysis.css` is injected at runtime, not linked in `index.html`.                          |
-| [`upload`](src/features/upload/upload.component.js)                   | Drag and drop Excel import, duplicate detection, chunked save. Editor only.                                                             |
-| [`settings`](src/features/settings/settings.component.js)             | Opening balance and accessibility mode.                                                                                                 |
+| Feature                                                               | Responsibility                                                                                                                                                              |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`login`](src/features/login/login.component.js)                      | Script URL setup and passkey login.                                                                                                                                         |
+| [`dashboard`](src/features/dashboard/dashboard.component.js)          | Balance cards, totals and recent transactions over a chosen timeframe.                                                                                                      |
+| [`transactions`](src/features/transactions/transactions.component.js) | The ledger: filter, sort, inline tag edits, bulk tagging, manual add, split create, edit and revert, split history, AI tag suggestions.                                     |
+| [`tags`](src/features/tags/tags.component.js)                         | Tag manager: list, shared status and committee-year filtering across Trip Types, Trip/Event Tags and drill-down (`TagsSubList`), assign Types to a Trip, cycle trip status. |
+| [`analysis`](src/features/analysis/analysis.component.js)             | Charts, tables, CSV export and quick views. `analysis.css` is injected at runtime, not linked in `index.html`.                                                              |
+| [`upload`](src/features/upload/upload.component.js)                   | Drag and drop Excel import, duplicate detection, chunked save. Editor only.                                                                                                 |
+| [`settings`](src/features/settings/settings.component.js)             | Opening balance and accessibility mode.                                                                                                                                     |
 
 Pure helpers sit beside the components: `transactions.logic.js` (`filterData`,
 `sortData`, `buildTagSelectorOptions`), `transactions.suggestions.js` (row selection, the missing-tag display filter,
@@ -182,7 +182,7 @@ Excel parsing, API helpers, analysis, the test helpers themselves, the Login
 component, the Transactions component, AI suggestion logic and review dialog,
 `TagSelector`,
 the checkbox range binder, sortable table selection, the transaction,
-analysis and Tags filter panels, analysis controls, and the backend router, roles, auth, sanitisation, locking, tag batches, splits,
+analysis and Tags filter panels, end-to-end Tags filtering, analysis controls, and the backend router, roles, auth, sanitisation, locking, tag batches, splits,
 opening balance, AI suggestion action, and backup format, preview, export,
 restore, menu and sidebar (`backup-ui.test.js` uses `SpreadsheetApp.getUi()` /
 `HtmlService` fakes and happy-dom; real Google Sheets UI checks remain manual).

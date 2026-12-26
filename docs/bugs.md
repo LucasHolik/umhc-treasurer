@@ -6,7 +6,25 @@ straight away. A fixed bug names the regression test that covers it.
 
 ## Open
 
-_None._
+### B-017: `TagsList` viewport resize listener can overwrite non-list Tags views
+
+**Description.** `TagsList.viewportChangeHandler` calls `this.rerender()`
+whenever `window.matchMedia("(max-width: 768px)")` changes, even if
+`TagsComponent` is currently showing `sublist`, `details` or `add-trip` in the
+same mount element. Crossing the 768 px breakpoint while in one of those views
+can replace it with the list view.
+
+**Steps to reproduce.** Open the Tags screen, click into a Trip Type drill-down
+(`sublist`), tag details (`details`) or Add Trip (`add-trip`), and resize the
+browser viewport across 768 px.
+
+**Severity.** Low. No data is lost; navigating back or reopening the view
+recovers immediately. Discovered during Phase 12, Part 3 implementation
+(pre-existing, outside scope).
+
+**Where.** `src/features/tags/tags.list.js` (`viewportChangeHandler`).
+
+**Status.** Open.
 
 ## Fixed
 

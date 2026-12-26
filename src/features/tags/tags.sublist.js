@@ -7,6 +7,7 @@ import {
   createMobileDataList,
   createMobileDataMetric,
 } from "../../shared/mobile-data-card.component.js";
+import { createCompactSummaryRow } from "../../shared/mobile-disclosure.component.js";
 import { el, replace } from "../../core/dom.js";
 import {
   getTripStatusStyle,
@@ -60,7 +61,7 @@ export default class TagsSubList {
     }
   }
 
-  render(typeName, stats, tripTypeMap, tripStatusMap) {
+  render(typeName, stats, tripTypeMap, tripStatusMap, filterContext = null) {
     // Validate parameters
     if (!typeName || !stats || !tripTypeMap || !tripStatusMap) {
       console.warn("TagsSubList: Missing required parameters");
@@ -69,22 +70,42 @@ export default class TagsSubList {
       return;
     }
 
-    // Filter trips that belong to this type
+    const matchingTripSet =
+      filterContext && filterContext.matchingTripSet instanceof Set
+        ? filterContext.matchingTripSet
+        : null;
+    const activeSummaryItems =
+      filterContext && Array.isArray(filterContext.activeSummaryItems)
+        ? filterContext.activeSummaryItems.filter(Boolean)
+        : [];
+
+    // Filter trips that belong to this type (and match active filters when provided)
     const tripStats = stats["Trip/Event"] || {};
     const relevantTrips = Object.keys(tripStats).filter(
-      (trip) => tripTypeMap[trip] === typeName,
+      (trip) =>
+        Object.prototype.hasOwnProperty.call(tripTypeMap, trip) &&
+        tripTypeMap[trip] === typeName &&
+        (!matchingTripSet || matchingTripSet.has(trip)),
     );
 
     const data = relevantTrips
       .map((trip) => {
-        const s = tripStats[trip];
+        const s = Object.prototype.hasOwnProperty.call(tripStats, trip)
+          ? tripStats[trip]
+          : null;
         if (!s) return null;
         const income = s.income || 0;
         const expense = s.expense || 0;
         const net = income - expense;
+        const rawStatus = Object.prototype.hasOwnProperty.call(
+          tripStatusMap,
+          trip,
+        )
+          ? tripStatusMap[trip]
+          : undefined;
         return {
           tag: trip,
-          status: normaliseTripStatus(tripStatusMap[trip]),
+          status: normaliseTripStatus(rawStatus),
           income: income,
           expense: expense,
           net: net,
@@ -136,6 +157,15 @@ export default class TagsSubList {
       ),
     );
 
+    const filterSummaryBanner =
+      activeSummaryItems.length > 0
+        ? createCompactSummaryRow({
+            label: "Active filters:",
+            items: activeSummaryItems,
+            className: "tags-sublist-filter-summary",
+          })
+        : null;
+
     const container = el("div", { id: "sublist-table-container" });
     const mobileContainer = el("div", {
       id: "sublist-mobile-container",
@@ -146,6 +176,7 @@ export default class TagsSubList {
       "div",
       { className: "section" },
       header,
+      filterSummaryBanner,
       container,
       mobileContainer,
     );
