@@ -926,14 +926,141 @@ function createTextOutput(content) {
 
 const ContentService = { createTextOutput, MimeType };
 
+// --- Spreadsheet UI and HtmlService ----------------------------------------
+
+// Minimal stand-in for SpreadsheetApp.getUi(): models custom menu registration
+// and showSidebar() so tests can verify bound-script menu wiring and sidebar
+// host calls without claiming to drive a real Google Sheets UI.
+function createUi() {
+  const addedMenus = [];
+  const shownSidebars = [];
+
+  return {
+    createMenu(caption) {
+      if (typeof caption !== "string" || caption === "") {
+        throw new TypeError("Menu caption must be a non-empty string");
+      }
+      const items = [];
+      const menu = {
+        addItem(itemCaption, functionName) {
+          if (typeof itemCaption !== "string" || itemCaption === "") {
+            throw new TypeError("Menu item caption must be a non-empty string");
+          }
+          if (typeof functionName !== "string" || functionName === "") {
+            throw new TypeError(
+              "Menu item functionName must be a non-empty string",
+            );
+          }
+          items.push({ caption: itemCaption, functionName });
+          return menu;
+        },
+
+        addSeparator() {
+          items.push({ separator: true });
+          return menu;
+        },
+
+        addToUi() {
+          addedMenus.push({
+            caption,
+            items: items.map((item) => ({ ...item })),
+          });
+        },
+      };
+      return menu;
+    },
+
+    showSidebar(userInterface) {
+      if (
+        !userInterface ||
+        typeof userInterface.getContent !== "function" ||
+        typeof userInterface.getTitle !== "function"
+      ) {
+        throw new TypeError("showSidebar expects an HtmlOutput object");
+      }
+      shownSidebars.push({
+        title: String(userInterface.getTitle()),
+        content: String(userInterface.getContent()),
+        filename:
+          typeof userInterface._filename === "string"
+            ? userInterface._filename
+            : null,
+      });
+    },
+
+    get menus() {
+      return JSON.parse(JSON.stringify(addedMenus));
+    },
+
+    get sidebars() {
+      return JSON.parse(JSON.stringify(shownSidebars));
+    },
+
+    clear() {
+      addedMenus.length = 0;
+      shownSidebars.length = 0;
+    },
+  };
+}
+
+function createHtmlService(readHtmlFile) {
+  const recorded = [];
+
+  return {
+    createHtmlOutputFromFile(filename) {
+      if (typeof filename !== "string" || filename.trim() === "") {
+        throw new TypeError("HTML filename must be a non-empty string");
+      }
+      if (typeof readHtmlFile !== "function") {
+        throw new Error(`No HTML file named ${filename} was found.`);
+      }
+      const content = String(readHtmlFile(filename));
+      let title = "";
+      recorded.push({
+        method: "createHtmlOutputFromFile",
+        filename,
+      });
+
+      const output = {
+        _filename: filename,
+        getContent() {
+          return content;
+        },
+        getTitle() {
+          return title;
+        },
+        setTitle(value) {
+          title = value === undefined || value === null ? "" : String(value);
+          return output;
+        },
+      };
+      return output;
+    },
+
+    get calls() {
+      return JSON.parse(JSON.stringify(recorded));
+    },
+
+    clear() {
+      recorded.length = 0;
+    },
+  };
+}
+
 // --- Factory ---------------------------------------------------------------
 
 /**
  * Creates a fresh set of fakes for one harness instance.
  *
- * @param {{ timeZone?: string, now?: () => number }} [options]
+ * @param {{
+ *   timeZone?: string,
+ *   now?: () => number,
+ *   readHtmlFile?: (filename: string) => string,
+ * }} [options]
  * @returns {{
  *   spreadsheet: FakeSpreadsheet,
+ *   ui: object,
+ *   htmlService: object,
  *   cache: object,
  *   lock: object,
  *   writeFaults: object,
@@ -948,6 +1075,8 @@ export function createFakes(options = {}) {
     options.timeZone || "UTC",
     writeFaults,
   );
+  const ui = createUi();
+  const htmlService = createHtmlService(options.readHtmlFile);
   const cache = createCache(options.now);
   const lock = createLock();
   const properties = createProperties();
@@ -955,13 +1084,21 @@ export function createFakes(options = {}) {
 
   return {
     spreadsheet,
+    ui,
+    htmlService,
     cache,
     lock,
     writeFaults,
     properties,
     urlFetch,
     globals: {
-      SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet },
+      SpreadsheetApp: {
+        getActiveSpreadsheet: () => spreadsheet,
+        getUi: () => ui,
+      },
+      HtmlService: {
+        createHtmlOutputFromFile: htmlService.createHtmlOutputFromFile,
+      },
       LockService: { getScriptLock: () => lock },
       CacheService: { getScriptCache: () => cache },
       PropertiesService: { getScriptProperties: () => properties },

@@ -23,6 +23,7 @@ This project decouples the User Interface (the website) from the Data (Google Sh
 - **Analysis:** Visual charts and data tables to track spending trends.
 - **Excel Upload:** Drag-and-drop support for bank statement imports (Excel/CSV).
 - **Role-Based Access:** Full-access and view-only passkeys on the same app URL.
+- **Backup and Restore (owner only):** Download a versioned, checksummed JSON backup of all app data from the **Backup and restore** menu inside Google Sheets, and preview, confirm and run a fail-closed restore that replaces app data while preserving passkeys and unrelated tabs.
 - **Zero Cost Hosting:**
   - **Frontend:** Hosted on GitHub Pages (or any static host).
   - **Backend:** Google Apps Script (Serverless).
@@ -93,10 +94,11 @@ See [AGENTS.md](AGENTS.md) for the workflow, design and testing rules.
 ## ⚠️ Limitations
 
 - The app must be served over `localhost` or HTTPS. Opening `index.html` from `file://` fails because of ES modules, and a plain HTTP address on the local network fails because request signing needs `crypto.subtle`.
-- Backend changes are not deployed automatically: changed `.gs` files must be pasted into the Apps Script editor and the web app redeployed.
+- Backend changes are not deployed automatically: changed `.gs` files and `BackupUI.html` must be pasted into the Apps Script editor and the web app redeployed.
+- Backup and restore is available only to the spreadsheet owner inside Google Sheets (**Backup and restore** menu), not from the public web app; downloaded backups are plaintext JSON and should be stored somewhere other than only the same Google Drive account.
 - Google Sheets is the database, so large sheets are slower to load and Apps Script quotas apply.
 - AI tag suggestions need a provider API key in the Apps Script Script Properties and the `Service_AI.gs` backend deployed; until then the button is disabled. The descriptions and amounts of the rows an editor selects are sent to that provider when they ask for suggestions.
-- Interface checks are manual; the automated tests cover the logic, services and backend, not the screens. Known bugs are listed in [docs/bugs.md](docs/bugs.md).
+- Interface checks (including the Google Sheets backup sidebar) are manual; the automated tests cover the logic, services and backend, not live screens. Known bugs are listed in [docs/bugs.md](docs/bugs.md).
 
 ## 🏗️ Architecture
 

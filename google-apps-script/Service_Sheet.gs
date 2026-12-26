@@ -539,6 +539,34 @@ const Service_Sheet = {
     };
   },
 
+  /**
+   * Mounts the bound-script Backup and restore custom menu in Google Sheets.
+   * Keeps all SpreadsheetApp.getUi() access inside Service_Sheet.gs (D-027).
+   *
+   * @param {string} [openCallbackName] Global function name to open the sidebar.
+   */
+  mountBackupMenu: function (openCallbackName) {
+    const callback =
+      typeof openCallbackName === "string" && openCallbackName.trim() !== ""
+        ? openCallbackName.trim()
+        : "openBackupSidebar";
+    SpreadsheetApp.getUi()
+      .createMenu("Backup and restore")
+      .addItem("Open backup and restore", callback)
+      .addToUi();
+  },
+
+  /**
+   * Opens the bound-script Backup and restore sidebar from BackupUI.html.
+   */
+  showBackupSidebar: function () {
+    const html =
+      HtmlService.createHtmlOutputFromFile("BackupUI").setTitle(
+        "Backup and restore",
+      );
+    SpreadsheetApp.getUi().showSidebar(html);
+  },
+
   saveOpeningBalance: function (e) {
     try {
       if (!e || !e.parameter) {

@@ -258,6 +258,23 @@ function createClockDate(clock) {
   });
 }
 
+function readHtmlFile(filename) {
+  if (
+    typeof filename !== "string" ||
+    !/^[A-Za-z0-9_-]+(?:\.html)?$/.test(filename)
+  ) {
+    throw new Error(`No HTML file named ${String(filename)} was found.`);
+  }
+  const fileNameWithExt = filename.endsWith(".html")
+    ? filename
+    : `${filename}.html`;
+  const fileUrl = new URL(fileNameWithExt, BACKEND_DIRECTORY);
+  if (!fs.existsSync(fileUrl)) {
+    throw new Error(`No HTML file named ${filename} was found.`);
+  }
+  return fs.readFileSync(fileUrl, "utf8");
+}
+
 /**
  * Builds a fresh backend harness.
  *
@@ -279,6 +296,8 @@ function createClockDate(clock) {
  *   login: Function,
  *   run: Function,
  *   sheets: object,
+ *   ui: object,
+ *   htmlService: object,
  *   cache: object,
  *   properties: object,
  *   urlFetch: object,
@@ -295,7 +314,11 @@ export function createBackend(options = {}) {
     options.now === undefined ? Date.now() : options.now,
   );
   const secrets = { ...DEFAULT_SECRETS, ...(options.secrets || {}) };
-  const fakes = createFakes({ timeZone: options.timeZone, now: clock.now });
+  const fakes = createFakes({
+    timeZone: options.timeZone,
+    now: clock.now,
+    readHtmlFile,
+  });
   const sandbox = {
     ...fakes.globals,
     console,
@@ -793,6 +816,8 @@ export function createBackend(options = {}) {
     fakes.lock.beforeNextTryLock(null);
     fakes.lock.releaseLock();
     fakes.urlFetch.clear();
+    fakes.ui.clear();
+    fakes.htmlService.clear();
   }
 
   return {
@@ -801,6 +826,8 @@ export function createBackend(options = {}) {
     login,
     run,
     sheets,
+    ui: fakes.ui,
+    htmlService: fakes.htmlService,
     cache: fakes.cache,
     // Test-only: seed AI_PROVIDER, AI_MODEL, AI_API_KEY and AI_BASE_URL.
     properties: fakes.properties,

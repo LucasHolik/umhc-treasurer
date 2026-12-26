@@ -1390,3 +1390,45 @@ cell format.
 format could coerce a numeric- or date-looking string to a number or Date and
 fail read-back verification (leaving the restore marker set, fail-closed). Low
 risk for typical bank descriptions, noted during Part 3 review.
+
+### E-115: Sidebar status check fails or a restore starts elsewhere after opening
+
+**Situation.** `getBackupStatus()` fails with a `google.script.run` transport
+error when `BackupUI.html` opens, or another session starts a restore after the
+sidebar is already open and the owner clicks **Download backup**.
+
+**Expected.** When the marker state is unknown, disable **Download backup**,
+show a warning with a retry button, and keep restore available so recovery is
+never blocked. If `downloadBackup()` is rejected because a restore is in
+progress, refresh status to display the locked banner while keeping the error
+message visible.
+
+**Status.** Handled (`google-apps-script/BackupUI.html`). Tested in
+`tests/backend/backup-ui.test.js`.
+
+### E-116: Re-selecting the same file path after a preview failure
+
+**Situation.** Selecting a `.json` file in `BackupUI.html` fails preview (for
+example an oversized file, `FileReader` error, transport failure or validation
+error), and the owner tries to pick the same file path again to retry.
+
+**Expected.** Clear `fileInput.value` on every preview error path so real
+browsers fire the `change` event again when the owner selects the same file.
+Keep `pendingPreview` intact on restore failure so the owner can retry
+directly.
+
+**Status.** Handled (`clearPreview(true)` in `google-apps-script/BackupUI.html`).
+Tested in `tests/backend/backup-ui.test.js`.
+
+### E-117: Restore failure with unknown marker state in the sidebar
+
+**Situation.** `applyBackupRestore()` fails with a pre-write rejection that
+omits `restoreInProgress` (such as `"System is busy"`) or with a
+`google.script.run` transport error returning no structured payload.
+
+**Expected.** Query `getBackupStatus()` instead of guessing or claiming the
+spreadsheet is unchanged, then report whether the restore marker is set, clear,
+or could not be confirmed, along with the appropriate next step.
+
+**Status.** Handled (`google-apps-script/BackupUI.html`). Tested in
+`tests/backend/backup-ui.test.js`.

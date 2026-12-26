@@ -305,4 +305,4 @@ real-Sheets limitation is reported honestly.
 
 **Existing tests affected.** None.
 
-**Status.** todo
+**Status.** done
