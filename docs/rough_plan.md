@@ -97,22 +97,19 @@ that tag's status or type is being changed and has not been saved. Definition
 of done: the row keeps its position until the change is saved and the data
 reloads, with a regression test.
 
-### Phase 11: Backup and restore from Google Sheets
+### Phase 11: Backup and restore from Google Sheets (done)
 
-Give the owner a **Backup and restore** tool in the spreadsheet-bound Apps
-Script project. The owner can download a versioned JSON backup of all app
-data and restore it from that file without exposing a restore route on the
-public web app. A restore preserves passkeys, refuses invalid files, is
-blocked from showing partial data if it fails and can be retried safely. This
-reopens backup and restore (D-016 was superseded by D-027); the public JSONP
-API and the static frontend keep their current routes.
-
-Definition of done: the spreadsheet menu opens a sidebar that downloads a
-complete backup, validates a chosen file and restores it after explicit
-confirmation; backend tests cover export, validation, replacement, the
-in-progress guard and recovery after a failed write; the owner has a manual
-checklist and deployment instructions; and the real Google Sheets check is
-reported honestly, including whether it was run outside the agent.
+Completed in pull request #28 and retired to
+[`completed_plan.md`](completed_plan.md). Added an owner-only **Backup and
+restore** custom menu and self-contained sidebar (`BackupUI.html`) in the
+spreadsheet-bound Apps Script project (`Backup.gs`, `Service_Backup.gs`,
+`Service_Sheet.gs`), downloading a versioned, SHA-256 checksummed JSON snapshot
+of all app data without Drive writes and restoring it fail-closed behind a
+Script Properties restore marker (`BACKUP_RESTORE_IN_PROGRESS`) and locked
+`Code.gs` / `Service_AI.gs` guards while preserving passkeys and unrelated tabs
+(D-027 to D-030). No public JSONP route was added and `src/` is unchanged. The
+full suite passes 571 tests, formatting is clean, and the user verified the
+deployed tool in Google Sheets.
 
 ### Phase 12 and beyond
 
