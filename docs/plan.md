@@ -98,7 +98,7 @@ contains no `SpreadsheetApp` access and no public API action is added.
 
 **Existing tests affected.** None.
 
-**Status.** todo
+**Status.** done
 
 ### Part 2: Download a complete backup
 

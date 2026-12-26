@@ -1244,3 +1244,56 @@ name before saving, while the table is sorted by Status or Type.
 **Status.** Not handled. The committed maps still hold the old name, so the
 sort reuses its old Status and Type until the reload after save. Very narrow;
 see B-016.
+
+## Backup and restore
+
+### E-104: Previewing a restore when the destination has no Config tab
+
+**Situation.** The owner runs `previewBackupRestore` against a fresh spreadsheet
+that does not yet have a `Config` tab. `_getConfigSheet()` would normally create
+the missing sheet with `insertSheet`.
+
+**Expected.** `previewRestore` checks for passkeys without creating or modifying
+any sheet, reports `hasPasskeys: false` and adds a warning reminding the owner
+that passkeys are not in the backup.
+
+**Status.** Handled (`Service_Sheet.hasPasskeys()` reads `getSheetByName`
+directly without inserting a sheet). Tested in
+`tests/backend/backup-format.test.js`.
+
+### E-105: Oversized backup input padded with whitespace or multi-byte UTF-8
+
+**Situation.** A backup file exceeds the 25 MiB UTF-8 byte limit because of
+multi-byte characters or whitespace padding, even when its JavaScript string
+`.length` or trimmed text would look smaller.
+
+**Expected.** Reject the input with a size-limit error before trimming or
+parsing JSON.
+
+**Status.** Handled (`Service_Backup.gs` measures UTF-8 byte length on the raw
+string before trimming or parsing). Tested in
+`tests/backend/backup-format.test.js`.
+
+### E-106: Backup JSON contains prototype-property keys or tag names such as `__proto__`
+
+**Situation.** A backup file contains an object key or tag name like `__proto__`
+or `constructor`.
+
+**Expected.** Canonicalisation and relationship warning checks neither mutate
+prototypes nor pick up inherited properties.
+
+**Status.** Handled (`Service_Backup.gs` uses `Object.defineProperty` during
+canonicalisation and `Map`/`Set` for warning checks). Covered by
+`tests/backend/backup-format.test.js`.
+
+### E-107: Backup of an imperfect database
+
+**Situation.** A backup contains missing or blank tag references, an unknown
+trip status, orphan split `SOURCE` or `CHILD` rows, child totals that do not
+reconcile with the source amount, or an unparseable opening balance.
+
+**Expected.** Structural validation still succeeds so a real database remains
+restorable, surfacing each anomaly under `warnings` rather than `errors`.
+
+**Status.** Handled (`Service_Backup.previewRestore`). Tested in
+`tests/backend/backup-format.test.js`.

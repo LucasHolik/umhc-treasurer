@@ -88,18 +88,12 @@ const COL_TYPE_LIST = 5;
 
 function _getTagSheet() {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-  let tagSheet = spreadsheet.getSheetByName("Tags");
+  let tagSheet = spreadsheet.getSheetByName(CONFIG.TAGS_SHEET_NAME);
 
   if (!tagSheet) {
-    tagSheet = spreadsheet.insertSheet("Tags");
+    tagSheet = spreadsheet.insertSheet(CONFIG.TAGS_SHEET_NAME);
     // New Header Structure: Trip/Event, Type, Status, Category, Type List
-    tagSheet.appendRow([
-      "Trip/Event",
-      "Type",
-      "Status",
-      "Category",
-      "Type List",
-    ]);
+    tagSheet.appendRow(CONFIG.TAGS_HEADERS.slice());
     return tagSheet;
   }
 
@@ -751,12 +745,7 @@ function _updateTripStatus(tripName, status) {
   }
 
   // Validate status value
-  const validStatuses = [
-    "Active",
-    "Completed",
-    "Investment",
-    "Completed Investment",
-  ];
+  const validStatuses = CONFIG.TRIP_STATUSES;
   if (!validStatuses.includes(status)) {
     return {
       success: false,

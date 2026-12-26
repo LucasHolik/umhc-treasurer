@@ -775,7 +775,7 @@ function _getSplitSheet() {
   if (!configValidation.success) return configValidation;
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   let splitSheet = spreadsheet.getSheetByName(Service_Split.SPLIT_SHEET_NAME);
-  const expectedHeaders = [...CONFIG.HEADERS, "Split Type", "Split Date"];
+  const expectedHeaders = CONFIG.SPLIT_HEADERS.slice();
 
   if (!splitSheet) {
     splitSheet = spreadsheet.insertSheet(Service_Split.SPLIT_SHEET_NAME);

@@ -327,6 +327,34 @@ const Service_Sheet = {
     }
   },
 
+  /**
+   * Reports whether admin and viewer passkeys are configured in the Config
+   * sheet, without creating a missing Config sheet or returning any passkey
+   * value. Safe on read-only paths such as backup preview.
+   *
+   * @returns {{ admin: boolean, viewer: boolean, any: boolean }}
+   */
+  hasPasskeys: function () {
+    try {
+      const configSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(
+        CONFIG.CONFIG_SHEET,
+      );
+      if (!configSheet) {
+        return { admin: false, viewer: false, any: false };
+      }
+      const hasValue = (cell) => {
+        const value = configSheet.getRange(cell).getValue();
+        return typeof value === "string" && value.trim() !== "";
+      };
+      const admin = hasValue(CONFIG.API_KEY_CELL);
+      const viewer = hasValue(CONFIG.VIEW_ONLY_API_KEY_CELL);
+      return { admin: admin, viewer: viewer, any: admin || viewer };
+    } catch (error) {
+      console.error("Error checking passkeys:", error);
+      return { admin: false, viewer: false, any: false };
+    }
+  },
+
   saveOpeningBalance: function (e) {
     try {
       if (!e || !e.parameter) {

@@ -9,7 +9,7 @@
 // The fakes are private to tests/backend/harness.js. Tests must never import
 // this file or touch a fake directly; they work through createBackend().
 
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 
 const MILLISECONDS_PER_SECOND = 1000;
 const DEFAULT_CACHE_SECONDS = 600;
@@ -730,11 +730,28 @@ function computeHmacSha256Signature(value, key, charset) {
   return Array.from(digest, (byte) => (byte > 127 ? byte - 256 : byte));
 }
 
+const DigestAlgorithm = {
+  SHA_256: "SHA_256",
+};
+
+function computeDigest(algorithm, value, charset) {
+  if (algorithm !== DigestAlgorithm.SHA_256) {
+    throw new Error(`Unsupported DigestAlgorithm: ${String(algorithm)}`);
+  }
+  const encoding = charset === UTF_8_CHARSET ? "utf8" : "latin1";
+  const digest = createHash("sha256")
+    .update(Buffer.from(String(value), encoding))
+    .digest();
+  return Array.from(digest, (byte) => (byte > 127 ? byte - 256 : byte));
+}
+
 const Utilities = {
   getUuid: randomUUID,
   computeHmacSha256Signature,
+  computeDigest,
   formatDate,
   Charset: { UTF_8: UTF_8_CHARSET },
+  DigestAlgorithm,
 };
 
 // --- ContentService --------------------------------------------------------

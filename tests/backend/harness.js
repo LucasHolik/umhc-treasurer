@@ -8,8 +8,8 @@
 //   backend.close();
 //
 // The vm and the fakes stay private; a small test-only surface (`request`,
-// `requestRaw`, `login`, `sheets`, `cache`, `properties`, `urlFetch` and
-// `helpers`) is exposed instead.
+// `requestRaw`, `login`, `run`, `sheets`, `cache`, `properties`, `urlFetch`
+// and `helpers`) is exposed instead.
 // `request` behaves like the browser client: it logs in, signs the JSONP
 // parameters with HMAC-SHA256, calls doGet and parses the reply. The signing
 // code here is written independently of Service_Auth._buildPayload so the
@@ -277,6 +277,7 @@ function createClockDate(clock) {
  *   request: Function,
  *   requestRaw: Function,
  *   login: Function,
+ *   run: Function,
  *   sheets: object,
  *   cache: object,
  *   properties: object,
@@ -637,6 +638,30 @@ export function createBackend(options = {}) {
     return sendRequest(action, params, requestOptions);
   }
 
+  /**
+   * Invokes a named global function in the loaded Apps Script context,
+   * matching how google.script.run calls top-level entry points. Return values
+   * are JSON-round-tripped into the host realm.
+   *
+   * @param {string} functionName
+   * @param {...*} args
+   * @returns {*}
+   */
+  function run(functionName, ...args) {
+    assertOpen();
+    if (typeof functionName !== "string" || functionName === "") {
+      throw new TypeError("functionName must be a non-empty string");
+    }
+    const fn = context[functionName];
+    if (typeof fn !== "function") {
+      throw new Error(`Unknown global Apps Script function: ${functionName}`);
+    }
+    const result = fn(...args);
+    return result === undefined
+      ? undefined
+      : JSON.parse(JSON.stringify(result));
+  }
+
   const sheets = {
     names() {
       assertOpen();
@@ -744,6 +769,7 @@ export function createBackend(options = {}) {
     request,
     requestRaw,
     login,
+    run,
     sheets,
     cache: fakes.cache,
     // Test-only: seed AI_PROVIDER, AI_MODEL, AI_API_KEY and AI_BASE_URL.
