@@ -580,8 +580,8 @@ export default class TagsList {
       ),
       mobileToolbar,
       desktopControls ? desktopControls.tabsContainer : null,
-      desktopControls ? desktopControls.searchRow : null,
       showFilters ? this.filtersSlot : null,
+      desktopControls ? desktopControls.searchRow : null,
       el(
         "div",
         { className: "tags-container" },

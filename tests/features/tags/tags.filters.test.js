@@ -583,3 +583,45 @@ test("buildTagFilterSummaryItems formats default, narrowed and empty selections"
     [{ label: "No years selected" }, { label: "No statuses selected" }],
   );
 });
+
+test("Current year and Reset filters buttons include shared secondary-btn class alongside tags-filter-btn classes", () => {
+  const { root, instance } = mountFilters({
+    statuses: ["Active"],
+    years: null,
+    availableYears: ["26/27", "25/26"],
+    currentYear: "26/27",
+    isFilterActive: true,
+    isMobile: false,
+  });
+
+  const cyBtn = currentYearButton(root);
+  assert.ok(cyBtn);
+  assert.equal(cyBtn.classList.contains("secondary-btn"), true);
+  assert.equal(cyBtn.classList.contains("tags-filter-btn"), true);
+  assert.equal(cyBtn.classList.contains("tags-filter-btn--current-year"), true);
+  assert.equal(cyBtn.classList.contains("is-active"), false);
+
+  const resetBtn = resetButton(root);
+  assert.ok(resetBtn);
+  assert.equal(resetBtn.classList.contains("secondary-btn"), true);
+  assert.equal(resetBtn.classList.contains("tags-filter-btn"), true);
+  assert.equal(resetBtn.classList.contains("tags-filter-btn--reset"), true);
+
+  instance.render({
+    statuses: [...TRIP_STATUSES],
+    years: ["26/27"],
+    availableYears: ["26/27", "25/26"],
+    currentYear: "26/27",
+    isFilterActive: true,
+    isMobile: false,
+  });
+
+  const activeCyBtn = currentYearButton(root);
+  assert.equal(activeCyBtn.classList.contains("secondary-btn"), true);
+  assert.equal(activeCyBtn.classList.contains("tags-filter-btn"), true);
+  assert.equal(
+    activeCyBtn.classList.contains("tags-filter-btn--current-year"),
+    true,
+  );
+  assert.equal(activeCyBtn.classList.contains("is-active"), true);
+});

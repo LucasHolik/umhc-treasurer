@@ -125,7 +125,7 @@ formatting clean; run in Linux cloud container).
   - No CSS `:has()` is introduced (Safari 14.1+ safe per `D-004`).
   - Full `npm run check` passes with zero modified existing tests.
 - **Existing tests affected:** None.
-- **Status:** `todo`
+- **Status:** `done`
 
 ---
 

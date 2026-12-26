@@ -80,7 +80,9 @@ keeping both sort and filter evaluation anchored to committed tags per D-026).
 aggregation, CSV) imports the store, so it is not pure; see `AGENTS.md`
 section 10.2. The AI review dialog is
 its own module, `transactions.suggestions-modal.js`, and the Tags filter bar
-(`TagsFilters` and `buildTagFilterSummaryItems`) lives in `tags.filters.js`.
+(`TagsFilters` and `buildTagFilterSummaryItems`, rendered above the desktop
+search row with inset checkbox lists and shared `.secondary-btn` action
+buttons) lives in `tags.filters.js`.
 
 ### Shared UI
 

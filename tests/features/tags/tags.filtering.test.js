@@ -760,3 +760,40 @@ test("TagsComponent.destroy() cleanly tears down TagsFilters and any open help m
   assert.equal(document.querySelector(".modal-overlay"), null);
   assert.doesNotThrow(() => component.destroy());
 });
+
+test("desktop TagsList renders Tabs -> Filters -> Search -> Table with .tags-filters-slot before .tags-search-row", () => {
+  const { root } = mountTags({ isMobile: false });
+
+  const assertDesktopOrder = () => {
+    const section = root.querySelector(".tags-section");
+    assert.ok(section);
+    const tabs = section.querySelector(".tags-tabs-container");
+    const filtersSlot = section.querySelector(".tags-filters-slot");
+    const searchRow = section.querySelector(".tags-search-row");
+    const tableContainer = section.querySelector(".tags-container");
+
+    assert.ok(tabs);
+    assert.ok(filtersSlot);
+    assert.ok(searchRow);
+    assert.ok(tableContainer);
+
+    const children = Array.from(section.children);
+    assert.ok(
+      children.indexOf(tabs) < children.indexOf(filtersSlot),
+      "Tabs should appear before Filters",
+    );
+    assert.ok(
+      children.indexOf(filtersSlot) < children.indexOf(searchRow),
+      "Filters should appear before Search",
+    );
+    assert.ok(
+      children.indexOf(searchRow) < children.indexOf(tableContainer),
+      "Search should appear before Table",
+    );
+  };
+
+  assertDesktopOrder();
+
+  openTab(root, "Trip/Event");
+  assertDesktopOrder();
+});

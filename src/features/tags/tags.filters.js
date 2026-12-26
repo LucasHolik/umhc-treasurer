@@ -536,6 +536,7 @@ export default class TagsFilters {
       {
         type: "button",
         className: [
+          "secondary-btn",
           "tags-filter-btn",
           "tags-filter-btn--current-year",
           isPressed ? "is-active" : "",
@@ -565,7 +566,7 @@ export default class TagsFilters {
       "button",
       {
         type: "button",
-        className: "tags-filter-btn tags-filter-btn--reset",
+        className: "secondary-btn tags-filter-btn tags-filter-btn--reset",
         dataset: { action: "reset-filters" },
         onclick: () => {
           if (this.statusRangeBinder) this.statusRangeBinder.resetAnchor();

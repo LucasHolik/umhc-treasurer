@@ -1531,3 +1531,27 @@ leaking range binders, media-query listeners or open help modals.
 `replace()` so `dom.js` `cleanup()` does not strip `TagsFilters` listeners, and
 `TagsComponent` calls `tagsList.destroyFilters()` on non-list or saving views).
 Tested in `tests/features/tags/tags.filtering.test.js`.
+
+### E-125: Shared `.secondary-btn` hover on disabled filter buttons and dynamic `analysis.css` cascade
+
+**Situation.** **Current year** and **Reset filters** share `.secondary-btn`
+from `src/styles/shared.css` (whose `:hover` rule does not guard
+`:not(:disabled)`), while visiting **Analysis** dynamically injects
+`analysis.css` after `tags.css`, declaring global `.tag-selector` and
+`.tag-checkbox-item` heights. Older Safari (14.1 to 15.3, `D-004`) also lacks
+CSS `:has()` and `:focus-visible`.
+
+**Expected.** A disabled **Current year** button does not highlight on hover,
+visiting **Analysis** does not alter Tags filter box heights or spacing, and
+checked/focused checkboxes remain styled without `:has()` while keeping native
+focus visibility on Safari 14.1+.
+
+**Status.** Handled (`src/features/tags/tags.css` overrides
+`.tags-filter-btn:disabled:hover`, uses dedicated `.tags-filter-options` and
+`.tags-filter-pill` rules instead of bare `.tag-selector`, toggles
+`.tags-filter-pill--checked` in JS rather than `:has()`, and styles
+`.tags-filter-checkbox:focus-visible` without suppressing `:focus`). Shared
+button classes and desktop filter placement are tested in
+`tests/features/tags/tags.filters.test.js` and
+`tests/features/tags/tags.filtering.test.js`; visual/hover checks remain manual
+(`D-008`).
