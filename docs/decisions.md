@@ -928,3 +928,107 @@ the Phase 6 guarantee that slow external AI provider calls never hold the
 script lock or block saves.
 
 **Decided by.** User, 2026-12-26.
+
+### D-031: Detect committee year from Trip Type names (`N/N+1`), frontend-only
+
+**Question.** How should the app determine which committee year a tag belongs to
+(for example `25/26` or `26/27`), and how should the "Current year" quick toggle
+know which committee year is current, without storing extra tag date fields in
+Google Sheets?
+
+**Context.** Tags have no date or year column in the `Tags` sheet, and the club
+committee year does not start in January (it normally turns over around the
+March AGM). Trip/Event names use mixed patterns (such as `"social 25/26"` and
+`"Glenridding Oct 2025"`), whereas Trip Types already group trips by committee
+year with an `N/N+1` marker (such as `25/26` or `26/27`). Adding a sheet column
+or storing AGM dates in the backend would require Google Sheet schema changes,
+Apps Script redeployment and backup-format updates (`Service_Backup.gs`).
+
+**Options.**
+
+1. **Read `N/N+1` from Trip Type names (with fallback to Trip/Event names),
+   frontend-only, and pick the latest detected year for "Current year".** No
+   sheet, backend or backup changes; no AGM date storage needed. A Trip Type's
+   year comes from its own name; a Trip/Event inherits its committed Trip Type's
+   year first, falling back to its own name if its Trip Type has no `N/N+1` or
+   is unset; tags with no `N/N+1` appear under `No year`. "Current year" toggles
+   to the highest detected `N/N+1` across tags.
+2. **Parse month+year from Trip/Event names using a stored AGM month.** Works
+   without Trip Type grouping, but requires storing and maintaining AGM month or
+   dates (in `localStorage` or the backend) and adds month-parsing ambiguity.
+3. **Infer committee year from transaction dates.** Works on undated tag names,
+   but fails for planned tags with zero transactions and misclassifies trips
+   with early deposits or late reimbursements across the handover boundary.
+4. **Add a `Year` column to the `Tags` Google Sheet.** Explicit source of truth,
+   but requires live sheet edits, Apps Script redeployment, backup v2 migration
+   and manual entry on every new tag.
+
+**Choice.** Option 1. Committee year detection is 100% frontend-only, parsed in
+a pure core module (`src/core/committee-year.js`) from consecutive year pairs
+(`N/N+1`, such as `25/26`, `2025/26`, `2025/2026`, `25-26`), normalised to
+`YY/YY`. For a Trip/Event tag, its committed Trip Type name takes precedence so
+children stay grouped with their Trip Type; if absent or undated, the
+Trip/Event's own name is checked; otherwise it falls into `No year`. The
+**Current year** quick button targets the latest detected `N/N+1` year, and an
+in-app explanation in the Tags section documents these rules for the treasurer
+and helpers.
+
+**Reason.** It takes advantage of the existing Trip Type naming convention with
+zero backend or data-model overhead, keeps early deposits and late refunds with
+their trip's committee year, works for zero-transaction planned tags, and keeps
+the parsing behind a pure module seam if explicit metadata is ever wanted later.
+
+**Decided by.** User, 2026-12-26.
+
+### D-032: Tags page status and committee-year filtering behaviour
+
+**Question.** How should status and committee-year filters work across the Tags
+page tabs (`Trip Types`, `Trip/Event Tags`, `Category Tags`), the Trip Type
+drill-down (`TagsSubList`), Edit Mode and unsaved tag edits?
+
+**Context.** Only Trip/Event tags carry a status (`Active`, `Completed`,
+`Investment`, `Completed Investment`), while Trip Types aggregate their child
+Trip/Events. Pending status and Trip Type changes live in a save queue until the
+editor clicks Save Changes, and `D-026` already keeps sorting anchored to
+committed values so rows do not jump mid-edit.
+
+**Options.**
+
+1. **Shared multi-select status and committee-year filters (plus Current year
+   toggle), Trip Type roll-up recalculation, hide empty Trip Types when
+   filtering (3A), and D-026 committed-value stability.**
+   - Show the filter controls on `Trip Types` and `Trip/Event Tags` (hidden on
+     `Category Tags`), sharing one filter state across both tabs and carrying it
+     into the Trip Type drill-down (`TagsSubList`).
+   - Status checkboxes (all four ticked by default) and multi-select committee
+     year checkboxes (all ticked by default, plus **Current year** toggle and
+     **Reset filters**), both using `bindCheckboxRange` (`D-023`).
+   - On `Trip Types`, filter Trip/Events first and sum only matching trips into
+     each Trip Type's Income, Expense, Net and Uses. Outside Edit Mode, hide
+     Trip Types with `0` matching transactions whenever any filter is active
+     (narrowed status, narrowed year, or timeframe other than `all_time`), while
+     keeping the default unfiltered view identical to today (option 3A). In Edit
+     Mode, never hide empty Trip Types and keep newly added tags visible so
+     empty or brand-new tags can always be managed.
+   - Evaluate filters against committed status and committed Trip Type (per
+     `D-026`) so cycling a status or reassigning a Type before saving never
+     makes a row vanish mid-edit.
+2. **Always hide zero-transaction Trip Types outside Edit Mode (option 3B).**
+   Cleaner when unused Trip Types exist, but changes the default unfiltered view
+   and hides newly planned Trip Types even when no filter is applied.
+3. **Single-select year dropdown and independent per-tab filters.** Simpler UI,
+   but cannot combine two years (or a year plus `No year`) and loses context
+   when switching between Trip Types and Trip/Event Tags.
+
+**Choice.** Option 1. No separate "Hide completed" button is included; users
+toggle the four status checkboxes directly and use **Current year** for quick
+committee-year focus.
+
+**Reason.** Recalculating Trip Types from matching trips keeps the Trip Types
+summary and its drill-down totals consistent, option 3A preserves the existing
+default view and tests while hiding empty Types whenever filtering is active,
+multi-select checkboxes allow flexible combinations (such as current year plus
+`No year`), and committed-value filtering prevents rows from disappearing while
+unsaved edits are in progress.
+
+**Decided by.** User, 2026-12-26.
