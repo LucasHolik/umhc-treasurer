@@ -696,6 +696,22 @@ export function createBackend(options = {}) {
       assertOpen();
       getOrCreateSheet(name).getRange(a1).setValue(value);
     },
+
+    formula(name, a1) {
+      assertOpen();
+      return getSheet(name).getRange(a1).getFormula();
+    },
+
+    rawInput(name, a1) {
+      assertOpen();
+      const range = getSheet(name).getRange(a1);
+      return range.sheet._getRawInput(range.row, range.column);
+    },
+
+    numberFormat(name, a1) {
+      assertOpen();
+      return getSheet(name).getRange(a1).getNumberFormat();
+    },
   };
 
   const helpers = Object.freeze({
@@ -735,6 +751,14 @@ export function createBackend(options = {}) {
       return fakes.lock.getAcquisitionCount();
     },
     /**
+     * Test-only: run fn once right before the next lock tryLock attempt,
+     * modelling a concurrent execution finishing while a request waited for
+     * the script lock.
+     */
+    beforeNextLockAcquire(fn) {
+      fakes.lock.beforeNextTryLock(fn);
+    },
+    /**
      * Test-only: remove Service_Split.restoreTagInSplits from this backend's
      * private vm context, simulating a deployment mismatch. The public actions
      * cannot produce that state. Each backend has its own context, so no
@@ -766,6 +790,7 @@ export function createBackend(options = {}) {
     sessions.clear();
     fakes.cache.clear();
     fakes.writeFaults.clear();
+    fakes.lock.beforeNextTryLock(null);
     fakes.lock.releaseLock();
     fakes.urlFetch.clear();
   }

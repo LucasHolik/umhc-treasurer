@@ -15,3 +15,7 @@ function previewBackupRestore(jsonText) {
 function downloadBackup() {
   return Service_Backup.exportBackup();
 }
+
+function applyBackupRestore(jsonText, confirmation) {
+  return Service_Backup.restoreBackup(jsonText, confirmation);
+}

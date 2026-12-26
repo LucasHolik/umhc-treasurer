@@ -5,9 +5,9 @@
 // the key stays server-side and the rest of the backend sees only validated
 // proposals (D-019, D-020, D-021).
 //
-// The action takes no script lock and caches nothing: it writes no sheet, and
-// holding the lock for the seconds a provider call takes would block every
-// save.
+// The action takes the script lock only for the restore-marker check and the
+// live tag-sheet read, then releases it before calling the provider so slow
+// external requests never block saves (D-029, D-030). It caches nothing.
 
 // Used only when the deployment is missing Config.gs or the property: a
 // present AI_CONFIG value always wins. The fallback is what lets getStatus
@@ -56,30 +56,70 @@ const Service_AI = {
    */
   suggestTags: function (e) {
     try {
-      const request = _parseRequestRows(e?.parameter?.rows);
-      if (!request.valid) return _failure(null, request.message);
+      // Check the restore marker and read live tags under one script lock, then
+      // release the lock before calling the external AI provider (D-029, D-030).
+      const guarded = Service_Lock.withScriptLock(() => {
+        const blocked =
+          typeof _restoreBlockedResponse === "function"
+            ? _restoreBlockedResponse()
+            : null;
+        if (blocked) {
+          return { blocked: true, response: blocked };
+        }
 
-      const settings = _settings();
-      const provider = _configuredProvider(settings);
-      if (!provider) {
-        return _failure(
-          "AI_NOT_CONFIGURED",
-          "AI tag suggestions are not configured. Set AI_PROVIDER, AI_MODEL and AI_API_KEY in Script Properties.",
-        );
+        const request = _parseRequestRows(e?.parameter?.rows);
+        if (!request.valid) {
+          return { blocked: true, response: _failure(null, request.message) };
+        }
+
+        const settings = _settings();
+        const provider = _configuredProvider(settings);
+        if (!provider) {
+          return {
+            blocked: true,
+            response: _failure(
+              "AI_NOT_CONFIGURED",
+              "AI tag suggestions are not configured. Set AI_PROVIDER, AI_MODEL and AI_API_KEY in Script Properties.",
+            ),
+          };
+        }
+
+        // Validate the optional override before any fetch, including the
+        // empty-batch shortcut, so a bad value is reported rather than ignored.
+        const baseUrlProblem = _baseUrlProblem(settings.baseUrl, provider.path);
+        if (baseUrlProblem) {
+          return {
+            blocked: true,
+            response: _failure("AI_NOT_CONFIGURED", baseUrlProblem),
+          };
+        }
+
+        // An empty batch means there is nothing to ask, so it is a success with
+        // no provider call rather than a validation failure.
+        if (request.rows.length === 0) {
+          return { blocked: true, response: _success(settings, []) };
+        }
+
+        const tags = Service_Tags.getTags();
+        return {
+          blocked: false,
+          request: request,
+          settings: settings,
+          provider: provider,
+          tags: tags,
+        };
+      });
+
+      // When the lock is busy, Service_Lock.withScriptLock returns its busy
+      // response directly without a `blocked` flag.
+      if (!guarded || guarded.blocked === undefined) {
+        return guarded;
+      }
+      if (guarded.blocked) {
+        return guarded.response;
       }
 
-      // Validate the optional override before any fetch, including the
-      // empty-batch shortcut, so a bad value is reported rather than ignored.
-      const baseUrlProblem = _baseUrlProblem(settings.baseUrl, provider.path);
-      if (baseUrlProblem) {
-        return _failure("AI_NOT_CONFIGURED", baseUrlProblem);
-      }
-
-      // An empty batch means there is nothing to ask, so it is a success with
-      // no provider call rather than a validation failure.
-      if (request.rows.length === 0) return _success(settings, []);
-
-      const tags = Service_Tags.getTags();
+      const { request, settings, provider, tags } = guarded;
       const trips = Array.isArray(tags["Trip/Event"]) ? tags["Trip/Event"] : [];
       const categories = Array.isArray(tags.Category) ? tags.Category : [];
       if (trips.length === 0 && categories.length === 0) {

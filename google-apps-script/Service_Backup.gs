@@ -1,7 +1,8 @@
 // google-apps-script/Service_Backup.gs
 //
 // Defines the versioned backup envelope, cell codec, canonical serialisation,
-// SHA-256 checksum verification, and read-only restore preview (D-027, D-028).
+// SHA-256 checksum verification, read-only restore preview, locked export, and
+// fail-closed, rerunnable restore (D-027, D-028, D-029).
 // All SpreadsheetApp access stays in Service_Sheet.gs; all LockService access
 // stays in Service_Lock.gs.
 
@@ -173,6 +174,123 @@ const Service_Backup = {
           message:
             error && error.message ? error.message : "Failed to export backup.",
         };
+      }
+    });
+  },
+
+  /**
+   * Replaces all app-owned spreadsheet data from a validated backup JSON
+   * string. Validates the confirmation phrase and full backup file before
+   * acquiring the script lock, setting the restore marker, or writing any
+   * cell. Inside the lock, sets a persistent Script Properties marker before
+   * the first write, replaces Finances, Tags, Split Transactions and Config's
+   * opening balance (preserving passkeys and unrelated tabs), reads the sheet
+   * back to verify canonical equality, and clears the marker only after
+   * verification succeeds. On any error, leaves the marker set so the public
+   * app fails closed and the owner can rerun the same file to recover (D-029).
+   *
+   * @param {string} jsonText
+   * @param {string} confirmation
+   * @returns {{
+   *   success: boolean,
+   *   message: string,
+   *   restored?: { finances: number, tags: number, splitTransactions: number },
+   *   warnings?: string[],
+   *   errors?: string[],
+   *   restoreInProgress?: boolean,
+   * }}
+   */
+  restoreBackup: function (jsonText, confirmation) {
+    if (
+      typeof confirmation !== "string" ||
+      confirmation !== BACKUP_CONFIG.CONFIRMATION_PHRASE
+    ) {
+      return {
+        success: false,
+        message:
+          'Restore cancelled. Type "' +
+          BACKUP_CONFIG.CONFIRMATION_PHRASE +
+          '" exactly to confirm.',
+      };
+    }
+
+    const validated = _validateBackupJson(jsonText);
+    if (!validated.success) {
+      return {
+        success: false,
+        errors: validated.errors,
+        message: validated.errors[0] || "Backup validation failed.",
+      };
+    }
+
+    return Service_Lock.withScriptLock(function () {
+      let stage = "setting restore marker";
+      try {
+        // Set the persistent marker before the first sheet write. An existing
+        // marker is intentionally overwritten rather than blocking recovery,
+        // because rerunning the same restore is the recovery path (D-029).
+        _setRestoreInProgress(new Date().toISOString());
+
+        stage = "replacing sheet data";
+        Service_Sheet.replaceAppDataForRestore(validated.decoded);
+
+        stage = "reading back restored data";
+        const verificationRead =
+          Service_Sheet.readRestoreVerificationSnapshot();
+        if (!verificationRead || !verificationRead.success) {
+          console.error("Backup restore failed (reading back restored data).");
+          return _incompleteRestoreFailure(
+            "could not read back the restored spreadsheet",
+          );
+        }
+
+        stage = "verifying restored data";
+        const expectedCanonical = _canonicaliseDecodedDataForVerify(
+          validated.decoded,
+        );
+        const actualCanonical = _canonicaliseDecodedDataForVerify(
+          verificationRead.snapshot,
+        );
+        if (expectedCanonical !== actualCanonical) {
+          console.error("Backup restore failed (verification mismatch).");
+          return _incompleteRestoreFailure(
+            "the restored spreadsheet did not match the backup file",
+          );
+        }
+
+        const passkeyStatus = Service_Sheet.hasPasskeys();
+        const warnings = _collectBackupWarnings(
+          validated.envelope.data,
+          validated.decoded,
+          passkeyStatus,
+        );
+
+        // Clear the marker last, and never in a finally block.
+        stage = "clearing restore marker";
+        _clearRestoreInProgress();
+
+        return {
+          success: true,
+          message: "Backup restored and verified successfully.",
+          restored: {
+            finances: validated.decoded.finances.length,
+            tags: validated.decoded.tags.length,
+            splitTransactions: validated.decoded.splitTransactions.length,
+          },
+          warnings: warnings,
+        };
+      } catch (error) {
+        // Never log error details, row values or secrets.
+        console.error("Backup restore failed (" + stage + ").");
+        if (stage === "setting restore marker") {
+          return {
+            success: false,
+            restoreInProgress: _isRestoreInProgress(),
+            message:
+              "Restore could not start because the restore marker could not be saved. No spreadsheet data was modified.",
+          };
+        }
+        return _incompleteRestoreFailure("failed while " + stage);
       }
     });
   },
@@ -464,6 +582,68 @@ function _isRestoreInProgress() {
   if (typeof raw !== "string") return false;
   const trimmed = raw.trim();
   return trimmed !== "" && trimmed !== "false";
+}
+
+function _setRestoreInProgress(startedAt) {
+  PropertiesService.getScriptProperties().setProperty(
+    BACKUP_CONFIG.PROPERTY_RESTORE_IN_PROGRESS,
+    String(startedAt),
+  );
+}
+
+function _clearRestoreInProgress() {
+  PropertiesService.getScriptProperties().deleteProperty(
+    BACKUP_CONFIG.PROPERTY_RESTORE_IN_PROGRESS,
+  );
+}
+
+function _incompleteRestoreFailure(reason) {
+  return {
+    success: false,
+    restoreInProgress: true,
+    message:
+      "Restore is incomplete (" +
+      reason +
+      "). The app is locked to prevent access to partial data. Run the restore again with the same backup file to complete recovery.",
+  };
+}
+
+function _normaliseCellForComparison(value) {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) {
+      throw new Error("Unsupported non-finite numeric cell value.");
+    }
+    return value === 0 ? 0 : value;
+  }
+  if (typeof value === "string" || typeof value === "boolean") return value;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      throw new Error("Unsupported invalid Date cell value.");
+    }
+    return { type: "date", value: value.toISOString() };
+  }
+  throw new Error("Unsupported cell type: " + typeof value);
+}
+
+function _canonicaliseDecodedDataForVerify(data) {
+  return _canonicalStringifyBackup({
+    finances: {
+      headers: CONFIG.HEADERS.slice(),
+      rows: data.finances.map((row) => row.map(_normaliseCellForComparison)),
+    },
+    tags: {
+      headers: CONFIG.TAGS_HEADERS.slice(),
+      rows: data.tags.map((row) => row.map(_normaliseCellForComparison)),
+    },
+    splitTransactions: {
+      headers: CONFIG.SPLIT_HEADERS.slice(),
+      rows: data.splitTransactions.map((row) =>
+        row.map(_normaliseCellForComparison),
+      ),
+    },
+    openingBalance: _normaliseCellForComparison(data.openingBalance),
+  });
 }
 
 // --- Private validation & warning collection -------------------------------

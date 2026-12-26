@@ -230,9 +230,9 @@ every injected failure leaves the database protected and the same restore
 recovers it; the public API has no race that exposes partial data; no restore
 path uses the normal save helpers; and existing tests pass unchanged.
 
-**Existing tests affected.** None.
+**Existing tests affected.** `tests/backend/ai.test.js` (`"suggestTags takes no script lock"`, lines 672 to 688): replaced, with user approval (D-030), by tests asserting that `suggestTags` returns `"System is busy"` while another execution holds the script lock and releases the script lock before calling `UrlFetchApp.fetch`. This reflects Part 3's intentional behaviour change to serialise the restore-marker check under the script lock for `login` and for `suggestTags`'s tag-sheet read while still never holding the lock across the external AI call.
 
-**Status.** todo
+**Status.** done
 
 ### Part 4: Add the Google Sheets menu and sidebar
 

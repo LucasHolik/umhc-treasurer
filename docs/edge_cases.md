@@ -1323,15 +1323,70 @@ mislabelling columns.
 **Status.** Handled (`Service_Sheet.readBackupSnapshot`). Tested in
 `tests/backend/backup-export.test.js`.
 
-### E-110: `hasPasskeys()` on an un-migrated legacy Config sheet
+### E-110: `hasPasskeys()` and restore on an un-migrated legacy Config sheet
 
 **Situation.** `Config` still has `B1 === "Initial Balance"` and a non-empty
 string in `B2` (the legacy opening balance), with no viewer passkey.
 
 **Expected.** `Service_Sheet.hasPasskeys()` does not mistake the legacy opening
-balance cell `B2` for a viewer passkey.
+balance cell `B2` for a viewer passkey, and restoring into a legacy Config sheet
+preserves the admin passkey without turning `B2` into a viewer passkey.
 
-**Status.** Not handled yet. `Service_Sheet.hasPasskeys()` currently reads `B2`
-directly without checking `B1 === "Initial Balance"`. Does not affect backup
-export (passkeys are never exported); low impact during preview on an
-un-migrated sheet.
+**Status.** Handled (`Service_Sheet.hasPasskeys()` ignores `B2` while
+`B1 === "Initial Balance"`, and restore clears `B2` before relabelling `B1` to
+`"View Only Passkey"`). Tested in `tests/backend/backup-restore.test.js`.
+
+### E-111: Literal string starting with `'` during restore
+
+**Situation.** A backup cell holds a literal string beginning with an apostrophe
+(for example `"'O'Brien"`). Google Sheets consumes a single leading apostrophe
+as a plain-text escape prefix on write.
+
+**Expected.** The literal leading apostrophe survives write and read-back
+verification, while formula-leading strings (`=`, `+`, `-`, `@`, `\t`, `\r`,
+`\n`) remain sanitised plain text rather than executing as formulas.
+
+**Status.** Handled (`_prepareCellForRestoreWrite` in `Service_Sheet.gs`
+doubles a leading `'` and sanitises formula-leading strings; `tests/backend/fakes.js`
+models Sheets' single-apostrophe escape). Tested in
+`tests/backend/backup-restore.test.js`.
+
+### E-112: Opening balance cell number format across numeric and string restores
+
+**Situation.** `Config!C2` previously held a text-formatted opening balance and
+is later restored with a number, or vice versa (for example `"1,250.50"`).
+
+**Expected.** `Config!C2` preserves text opening balances as strings and numeric
+opening balances as numbers without unwanted auto-parsing or sticky text format.
+
+**Status.** Handled (`Service_Sheet.gs` sets `Config!C2` number format to `"@"`
+for non-empty strings and `"General"` otherwise). Tested in
+`tests/backend/backup-restore.test.js`.
+
+### E-113: Trailing all-blank rows in a hand-crafted v1 backup
+
+**Situation.** A manually edited backup file ends a sheet's `rows` array with
+one or more completely blank rows. Google Sheets' `getLastRow()` excludes
+trailing all-blank rows on read-back.
+
+**Expected.** Read-back verification detects the row-count mismatch, fails
+closed, and leaves the restore marker set rather than silently dropping rows.
+
+**Status.** Handled (`Service_Backup.restoreBackup` canonical read-back
+verification). Tested in `tests/backend/backup-restore.test.js`.
+
+### E-114: Numeric- or date-looking string in a non-Date column on real Google Sheets
+
+**Situation.** A backup contains a string cell that looks like a number or date
+(for example a numeric bank reference stored as text in `Description`), and
+`_replaceTabForRestore` sets plain-text format (`"@"`) only on the `Date` column
+(and `Config!C2`).
+
+**Expected.** Ideally non-Date string cells stay strings in real Google Sheets
+so read-back verification cannot fail on Sheets auto-parsing under a `"General"`
+cell format.
+
+**Status.** Not handled. In real Google Sheets, `setValues` under a `"General"`
+format could coerce a numeric- or date-looking string to a number or Date and
+fail read-back verification (leaving the restore marker set, fail-closed). Low
+risk for typical bank descriptions, noted during Part 3 review.

@@ -890,3 +890,41 @@ simpler and more reliable than maintaining a second rollback path that shares
 the same failure modes.
 
 **Decided by.** Overseer, 2026-12-25, within the approved direction.
+
+### D-030: Serialise `suggestTags` tag read and `login` with the script lock
+
+**Question.** Phase 11, Part 3 requires checking the restore marker under the
+same script lock as every protected action, including `login` and
+`suggestTags`'s tag read (releasing the lock before the external AI call). That
+conflicts with the existing test `"suggestTags takes no script lock"` in
+`tests/backend/ai.test.js` (lines 672 to 688). Should we update that test to
+reflect the new locking contract, or leave `suggestTags` unlocked?
+
+**Context.** `tests/backend/ai.test.js:672-688` held the script lock with
+`backend.helpers.holdScriptLock()` and called
+`backend.request("suggestTags", ...)` without logging in beforehand, asserting
+that the request succeeded while the lock was held. Phase 11, Part 3 (D-029)
+requires serialising the restore-marker check under the script lock for `login`
+(which performs Config layout upkeep) and for `suggestTags`'s tag read (while
+still releasing the lock before calling `UrlFetchApp.fetch`).
+
+**Options.**
+
+1. Keep the locked marker check for `login` and `suggestTags`'s tag read, and
+   update `tests/backend/ai.test.js:672-688` to verify both that `suggestTags`
+   returns `"System is busy"` while the lock is held and that the script lock is
+   released before calling `UrlFetchApp.fetch`.
+2. Leave `suggestTags` (and/or `login`) outside the script lock, keeping the
+   existing test untouched at the cost of a restore-marker race window.
+
+**Choice.** Option 1. `login` and the short marker + tag-read step of
+`suggestTags` run inside `Service_Lock.withScriptLock`; `suggestTags` releases
+the lock before calling the AI provider. `tests/backend/ai.test.js` replaces
+`"suggestTags takes no script lock"` accordingly, as documented in
+`docs/plan.md` Phase 11, Part 3.
+
+**Reason.** Closes the restore race window as required by D-029 while keeping
+the Phase 6 guarantee that slow external AI provider calls never hold the
+script lock or block saves.
+
+**Decided by.** User, 2026-12-26.
