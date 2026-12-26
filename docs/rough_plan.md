@@ -111,7 +111,40 @@ Script Properties restore marker (`BACKUP_RESTORE_IN_PROGRESS`) and locked
 full suite passes 571 tests, formatting is clean, and the user verified the
 deployed tool in Google Sheets.
 
-### Phase 12 and beyond
+### Phase 12: Tags status and committee-year filtering (done)
+
+Completed in pull request #29 and retired to
+[`completed_plan.md`](completed_plan.md). Added shared status and
+committee-year filtering across Trip Types, Trip/Event Tags and the Trip Type
+drill-down (`TagsSubList`), hidden on Category Tags (D-031, D-032). Committee
+years are detected frontend-only in `src/core/committee-year.js` from `N/N+1`
+markers in Trip Type names (falling back to the Trip/Event name, then
+`No year`), with multi-select checkboxes in `src/features/tags/tags.filters.js`
+supporting Shift+click range selection (D-023), a **Current year** quick
+toggle, **Reset filters**, mobile disclosure summary chips (D-004) and an
+in-app explanation modal. Trip Type totals recalculate from matching trips,
+empty Trip Types hide outside Edit Mode while filtering (option 3A), and
+pending status, Type or rename edits stay visible under their committed filter
+values until saved (D-026). The full suite passes 615 tests with formatting
+clean and no existing tests modified.
+
+### Phase 12b: Align Tags filtering UI with the site design system (done)
+
+Completed in pull request #29 alongside Phase 12 and retired to
+[`completed_plan.md`](completed_plan.md). Reworked the desktop and mobile Tags
+filter bar, mobile disclosure and Trip Type drill-down summary banner to match
+Transactions, Analysis and Tags -> Add Trip: `.transaction-controls` dark
+toolbar surface, vertically stacked `.control-label` group headers, `#1a6b10`
+inset checkbox lists with `4px` corners and flat `.tag-checkbox-item`-style
+rows (isolated from dynamically injected `analysis.css` and Safari 14.1+ safe
+with no `:has()`), shared `.secondary-btn` / `.refresh-btn`-style buttons,
+`Tabs -> Filters -> Search -> Table` desktop ordering, `40px` mobile touch
+targets aligned with `.tags-mobile-toolbar`, and a dark neutral `.stats-summary`
+surface on the `TagsSubList` active-filter banner. The full suite passes 619
+tests with formatting clean and no existing tests modified, and the user
+verified the restyled UI.
+
+### Phase 13 and beyond
 
 To be agreed with the user. Features go here before any code is written, and
 this file is updated whenever direction or scope changes.

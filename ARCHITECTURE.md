@@ -40,6 +40,7 @@ components call `ApiService` directly, so do not treat the rule as enforced.
 | [`src/core/utils.js`](src/core/utils.js)                     | Currency, dates, timeframes, deep clone and equality, escaping.                              | `formatCurrency`, `parseAmount`, `parseDate`, `filterTransactionsByTimeframe`, `deepClone`, `deepEqual`, `escapeHtml`, `debounce` |
 | [`src/core/financial.logic.js`](src/core/financial.logic.js) | Balance maths, including the inversion for `Manual` historical rows.                         | `calculateFinancials(openingBalance, transactions)` -> totals and balance                                                         |
 | [`src/core/trip-status.js`](src/core/trip-status.js)         | The four Trip/Event statuses and the rules for current versus past.                          | `normaliseTripStatus`, `isPastTripStatus`, `getTripStatusStyle`, `getNextTripStatus`, `partitionTripsByStatus(trips, statusMap)`  |
+| [`src/core/committee-year.js`](src/core/committee-year.js)   | Frontend-only `N/N+1` committee-year parsing, sorting and label formatting for tags (D-031). | `NO_COMMITTEE_YEAR`, `extractCommitteeYear`, `compareCommitteeYears`, `getLatestCommitteeYear`, `formatCommitteeYearLabel`        |
 | [`src/core/config.js`](src/core/config.js)                   | Paths for the logo and the chart library.                                                    | `CONFIG`                                                                                                                          |
 
 ### Services
@@ -57,27 +58,33 @@ Each feature is a class that takes its mount element, subscribes to the store
 and exposes `destroy()`. [`src/App.js`](src/App.js) builds the shell, chooses
 login or app, owns the initial load and enforces role-based routing.
 
-| Feature                                                               | Responsibility                                                                                                                          |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| [`login`](src/features/login/login.component.js)                      | Script URL setup and passkey login.                                                                                                     |
-| [`dashboard`](src/features/dashboard/dashboard.component.js)          | Balance cards, totals and recent transactions over a chosen timeframe.                                                                  |
-| [`transactions`](src/features/transactions/transactions.component.js) | The ledger: filter, sort, inline tag edits, bulk tagging, manual add, split create, edit and revert, split history, AI tag suggestions. |
-| [`tags`](src/features/tags/tags.component.js)                         | Tag manager: list, drill into a tag, assign Types to a Trip, cycle trip status.                                                         |
-| [`analysis`](src/features/analysis/analysis.component.js)             | Charts, tables, CSV export and quick views. `analysis.css` is injected at runtime, not linked in `index.html`.                          |
-| [`upload`](src/features/upload/upload.component.js)                   | Drag and drop Excel import, duplicate detection, chunked save. Editor only.                                                             |
-| [`settings`](src/features/settings/settings.component.js)             | Opening balance and accessibility mode.                                                                                                 |
+| Feature                                                               | Responsibility                                                                                                                                                              |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`login`](src/features/login/login.component.js)                      | Script URL setup and passkey login.                                                                                                                                         |
+| [`dashboard`](src/features/dashboard/dashboard.component.js)          | Balance cards, totals and recent transactions over a chosen timeframe.                                                                                                      |
+| [`transactions`](src/features/transactions/transactions.component.js) | The ledger: filter, sort, inline tag edits, bulk tagging, manual add, split create, edit and revert, split history, AI tag suggestions.                                     |
+| [`tags`](src/features/tags/tags.component.js)                         | Tag manager: list, shared status and committee-year filtering across Trip Types, Trip/Event Tags and drill-down (`TagsSubList`), assign Types to a Trip, cycle trip status. |
+| [`analysis`](src/features/analysis/analysis.component.js)             | Charts, tables, CSV export and quick views. `analysis.css` is injected at runtime, not linked in `index.html`.                                                              |
+| [`upload`](src/features/upload/upload.component.js)                   | Drag and drop Excel import, duplicate detection, chunked save. Editor only.                                                                                                 |
+| [`settings`](src/features/settings/settings.component.js)             | Opening balance and accessibility mode.                                                                                                                                     |
 
 Pure helpers sit beside the components: `transactions.logic.js` (`filterData`,
 `sortData`, `buildTagSelectorOptions`), `transactions.suggestions.js` (row selection, the missing-tag display filter,
 batching, reconciliation, review-row assembly, pending merge) and `tags.logic.js` (virtual
-tag lists, stats, queue optimisation, `resolveSaveFailure`, and
-`getCommittedTripSortValues`, which gives the Trip/Event Status and Type
-columns their sort keys from the committed tags data, resolving a pending
-rename back to the committed name).
+tag lists, stats with optional filtered Trip Type roll-ups, queue optimisation, `resolveSaveFailure`,
+`getCommittedTripSortValues`, and shared status/committee-year filtering helpers:
+`createDefaultTagFilters`, `normaliseTagFilters`, `isTagFilterActive`, `resolveTripCommitteeYear`,
+`getAvailableTagYears`, `getCommittedTripFilterValues`, `matchesTripFilters`, `filterVisibleTags`,
+keeping both sort and filter evaluation anchored to committed tags per D-026).
 `analysis.logic.js` (date ranges, filtering including `getTripsForTypes`,
 aggregation, CSV) imports the store, so it is not pure; see `AGENTS.md`
 section 10.2. The AI review dialog is
-its own module, `transactions.suggestions-modal.js`.
+its own module, `transactions.suggestions-modal.js`, and the Tags filter bar
+(`TagsFilters` and `buildTagFilterSummaryItems`, rendered above the desktop
+search row with inset checkbox lists, shared `.secondary-btn` action buttons,
+a `.tags-mobile-toolbar`-aligned mobile disclosure with `40px` touch targets,
+and a dark neutral `TagsSubList` active-filter banner) lives in
+`tags.filters.js`.
 
 ### Shared UI
 
@@ -90,7 +97,7 @@ is the range order, the anchor survives a re-render, and the callback receives
 the enabled ids between the anchor and the click plus the state to apply
 (D-023). `SortableTable` uses it for row selection, normalises selection ids to
 strings and exposes `getSelectedRows()`, `clearSelection()` and
-`onSelectionChange(selectedIds)`. The transaction and analysis filter lists,
+`onSelectionChange(selectedIds)`. The transaction, analysis and Tags status/committee-year filter lists,
 the Tags, Add Trip type filter and the AI review ticks bind the same helper.
 Standalone toggles such as accessibility mode and "Show new transactions only"
 are not groups and keep their normal click.
@@ -174,12 +181,12 @@ Defaults live in [`src/core/state.js`](src/core/state.js).
 
 The suite is in [`tests/`](tests/), which mirrors `src/`, plus
 [`tests/backend/`](tests/backend/harness.js) for the Apps Script backend. It
-covers utils, financial logic, transactions, tags, trip status, state, DOM,
+covers utils, financial logic, transactions, tags, trip status, committee year, state, DOM,
 Excel parsing, API helpers, analysis, the test helpers themselves, the Login
 component, the Transactions component, AI suggestion logic and review dialog,
 `TagSelector`,
-the checkbox range binder, sortable table selection, the transaction and
-analysis filter lists, analysis controls, and the backend router, roles, auth, sanitisation, locking, tag batches, splits,
+the checkbox range binder, sortable table selection, the transaction,
+analysis and Tags filter panels, end-to-end Tags filtering, analysis controls, and the backend router, roles, auth, sanitisation, locking, tag batches, splits,
 opening balance, AI suggestion action, and backup format, preview, export,
 restore, menu and sidebar (`backup-ui.test.js` uses `SpreadsheetApp.getUi()` /
 `HtmlService` fakes and happy-dom; real Google Sheets UI checks remain manual).

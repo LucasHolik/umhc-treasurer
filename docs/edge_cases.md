@@ -1432,3 +1432,143 @@ or could not be confirmed, along with the appropriate next step.
 
 **Status.** Handled (`google-apps-script/BackupUI.html`). Tested in
 `tests/backend/backup-ui.test.js`.
+
+## Committee-year detection and Tags filtering
+
+### E-118: Non-consecutive year pairs, 3-part dates, long digit runs and century wrap (`99/00`)
+
+**Situation.** A tag name contains a non-consecutive pair (`25/27`, `25/25`,
+`26/25`), a 3-part date (`11/12/2025`, `2025-11-12`), long digit runs
+(`125/260`), multiple valid pairs, or a century-wrap pair (`99/00`).
+
+**Expected.** Reject non-consecutive pairs, 3-part dates and long digit runs;
+accept `99/00` (sorted older than `00/01` and `25/26` via a 70/69 century
+pivot); and pick the last valid pair when a name contains more than one. Avoid
+regex lookbehind so Safari 14.1+ (`D-004`) stays supported.
+
+**Status.** Handled (`src/core/committee-year.js`). Tested in
+`tests/core/committee-year.test.js`.
+
+### E-119: Prototype-property tag names during Tags filtering and stats roll-up
+
+**Situation.** A Trip/Event or Trip Type tag is literally named `toString`,
+`constructor` or `valueOf` (`E-035`) while computing available years, committed
+filter values, stats or filtered tag lists.
+
+**Expected.** Use own-property lookups so inherited `Object.prototype` values
+never leak into Type, Status or committee-year resolution.
+
+**Status.** Handled (`src/features/tags/tags.logic.js`). Tested in
+`tests/features/tags/tags.logic.test.js`.
+
+### E-120: Pending status, Trip Type, or rename edit while status/year filters are active
+
+**Situation.** An editor cycles a trip's status, changes its Trip Type, or
+renames a trip or Trip Type (including renaming the only Trip Type in the
+currently filtered committee year) before clicking **Save Changes**.
+
+**Expected.** Filter matching and `getAvailableTagYears` evaluate against
+committed values (`D-026`), so the edited tag stays visible until Save reloads
+committed tags.
+
+**Status.** Handled (`src/features/tags/tags.logic.js`). Tested in
+`tests/features/tags/tags.logic.test.js`.
+
+### E-121: Empty filter selections and newly added tags in Edit Mode
+
+**Situation.** The user unticks every status or every committee year, or adds a
+brand-new tag in Edit Mode while a status or committee-year filter is narrowed
+(including renaming or deleting that newly added tag before saving).
+
+**Expected.** An explicit empty selection hides all rows safely without
+collapsing back to "all years". In Edit Mode, `0`-transaction Trip Types stay
+visible and newly queued `add` tags stay visible even if they do not match the
+narrowed filter.
+
+**Status.** Handled (`src/features/tags/tags.logic.js`). Tested in
+`tests/features/tags/tags.logic.test.js`.
+
+### E-122: Shift+click range update followed by the native `change` event in `TagsFilters`
+
+**Situation.** In `TagsFilters`, Shift+clicking a Status or Committee Year
+checkbox triggers `bindCheckboxRange`'s capture callback first and then the
+checkbox's native `change` event for the clicked box.
+
+**Expected.** `onStatusChange` or `onYearsChange` fires once for the whole
+range rather than firing twice, and plain clicks afterwards work normally.
+
+**Status.** Handled (`src/features/tags/tags.filters.js` suppresses the
+trailing `change` for ids applied in the range, resetting on the next capture
+click and microtask). Tested in `tests/features/tags/tags.filters.test.js`.
+
+### E-123: `TagsFilters.destroy()` while the help modal stylesheet is still fetching
+
+**Situation.** The user clicks the `?` help button and `TagsFilters.destroy()`
+runs before `ModalComponent._ensureStylesLoaded()` finishes a slow initial
+network fetch of `modal.css` (longer than one microtask).
+
+**Expected.** The help modal does not mount after the component is destroyed.
+
+**Status.** Not handled beyond a single-microtask dismissal guard in
+`src/features/tags/tags.filters.js`. If `modal.css` takes multiple turns to
+load on first open, the alert dialog may still appear until dismissed. Low.
+
+### E-124: Preserving `TagsFilters` state across re-renders and tearing down on non-filter views
+
+**Situation.** While the user filters Tags, types in search, or switches
+between **Trip Types** and **Trip/Event Tags**, `TagsList.render()` rebuilds
+the section DOM. Conversely, switching to **Category Tags**, opening the Trip
+Type drill-down (`TagsSubList`), entering saving state, or destroying
+`TagsComponent` removes the filter bar.
+
+**Expected.** Shift+click range anchors (`E-092`) and mobile disclosure
+expanded state survive filter updates, search typing and switches between
+**Trip Types** and **Trip/Event Tags**, while switching to **Category Tags**,
+leaving the list view, or destroying tears down `TagsFilters` cleanly without
+leaking range binders, media-query listeners or open help modals.
+
+**Status.** Handled (`TagsList` reuses its `.tags-filters-slot` DOM node before
+`replace()` so `dom.js` `cleanup()` does not strip `TagsFilters` listeners, and
+`TagsComponent` calls `tagsList.destroyFilters()` on non-list or saving views).
+Tested in `tests/features/tags/tags.filtering.test.js`.
+
+### E-125: Shared `.secondary-btn` hover on disabled filter buttons and dynamic `analysis.css` cascade
+
+**Situation.** **Current year** and **Reset filters** share `.secondary-btn`
+from `src/styles/shared.css` (whose `:hover` rule does not guard
+`:not(:disabled)`), while visiting **Analysis** dynamically injects
+`analysis.css` after `tags.css`, declaring global `.tag-selector` and
+`.tag-checkbox-item` heights. Older Safari (14.1 to 15.3, `D-004`) also lacks
+CSS `:has()` and `:focus-visible`.
+
+**Expected.** A disabled **Current year** button does not highlight on hover,
+visiting **Analysis** does not alter Tags filter box heights or spacing, and
+checked/focused checkboxes remain styled without `:has()` while keeping native
+focus visibility on Safari 14.1+.
+
+**Status.** Handled (`src/features/tags/tags.css` overrides
+`.tags-filter-btn:disabled:hover`, uses dedicated `.tags-filter-options` and
+`.tags-filter-pill` rules instead of bare `.tag-selector`, toggles
+`.tags-filter-pill--checked` in JS rather than `:has()`, and styles
+`.tags-filter-checkbox:focus-visible` without suppressing `:focus`). Shared
+button classes and desktop filter placement are tested in
+`tests/features/tags/tags.filters.test.js` and
+`tests/features/tags/tags.filtering.test.js`; visual/hover checks remain manual
+(`D-008`).
+
+### E-126: Long summary chip in collapsed mobile Tags filter disclosure on very narrow (~320px) phones
+
+**Situation.** On a very narrow phone viewport (~320px), the collapsed
+`.tags-filters-disclosure` header displays `.mobile-summary-row__item` chips
+that inherit `white-space: nowrap` from `src/shared/mobile-disclosure.css`
+(unlike `.tags-sublist-filter-summary .mobile-summary-row__item`, which wraps).
+A long two-status chip such as `"Investment, Completed Investment"` can clip
+horizontally inside the collapsed disclosure header.
+
+**Expected.** Summary chips inside `.tags-filters-disclosure` wrap cleanly on
+very narrow phones without horizontal clipping.
+
+**Status.** Not handled. Low severity, discovered during Phase 12b Part 2
+review; expanding the disclosure or viewing the `TagsSubList` summary banner
+shows the full labels. Visual verification on desktop and `<= 768px` viewports
+remains manual (`D-008`).

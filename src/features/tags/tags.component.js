@@ -8,9 +8,14 @@ import TagsSubList from "./tags.sublist.js";
 import TagsAddTrip from "./tags.add-trip.js";
 import {
   calculateTagStats,
+  createDefaultTagFilters,
   formatOperationsForApi,
+  getAvailableTagYears,
+  isTagFilterActive,
+  normaliseTagFilters,
   resolveSaveFailure,
 } from "./tags.logic.js";
+import { buildTagFilterSummaryItems } from "./tags.filters.js";
 import { el, replace } from "../../core/dom.js";
 import { TRIP_STATUS } from "../../core/trip-status.js";
 
@@ -34,6 +39,7 @@ class TagsComponent {
     this.selectedTag = null; // { type, name }
     this.targetTypeName = null; // For add-trip view
     this.timeframe = "all_time";
+    this.filters = createDefaultTagFilters();
     this.history = []; // Navigation stack
 
     this.modal = new ModalComponent();
@@ -57,6 +63,11 @@ class TagsComponent {
         this.timeframe = newTimeframe;
         this.render();
       },
+      onStatusFilterChange: (statuses) =>
+        this.handleStatusFilterChange(statuses),
+      onYearsFilterChange: (years) => this.handleYearsFilterChange(years),
+      onCurrentYearToggle: () => this.handleCurrentYearToggle(),
+      onResetFilters: () => this.handleResetFilters(),
     });
 
     this.tagsSubList = new TagsSubList(element, {
@@ -121,17 +132,32 @@ class TagsComponent {
     const isTagging = store.getState("isTagging");
 
     if (savingTags || isTagging) {
+      this.tagsList.destroyFilters();
       this.renderSavingState();
       return;
+    }
+
+    if (this.viewMode !== "list") {
+      this.tagsList.destroyFilters();
     }
 
     if (this.viewMode === "list") {
       const expenses = store.getState("expenses") || [];
       const tagsData = store.getState("tags") || {};
+      const { availableYears, currentYear } = getAvailableTagYears(
+        tagsData,
+        this.queue,
+      );
+      this.filters = normaliseTagFilters(this.filters, availableYears);
 
       // Determine which tags data source to use for calculation
       const tagsSource =
         this.isEditMode && this.localTags ? this.localTags : tagsData;
+
+      const filterOptions = {
+        ...this.filters,
+        committedTagsData: tagsData,
+      };
 
       // Calculate Stats & Virtual Trip Map using Logic Layer
       const { stats, tripTypeMap, tripStatusMap } = calculateTagStats(
@@ -140,6 +166,7 @@ class TagsComponent {
         this.timeframe,
         this.queue,
         this.isEditMode,
+        filterOptions,
       );
 
       this.tagsList.render(
@@ -152,22 +179,58 @@ class TagsComponent {
         this.timeframe,
         tagsData, // Pass original tags data for dropdowns (even in edit mode, options come from global or current set)
         this.canEdit,
+        {
+          filters: this.filters,
+          availableYears,
+          currentYear,
+          isFilterActive: isTagFilterActive(
+            this.filters,
+            "all_time",
+            availableYears,
+          ),
+        },
       );
     } else if (this.viewMode === "sublist" && this.selectedTag) {
       const expenses = store.getState("expenses") || [];
       const tagsData = store.getState("tags") || {};
-      const { stats, tripTypeMap, tripStatusMap } = calculateTagStats(
-        expenses,
+      const { availableYears, currentYear } = getAvailableTagYears(
         tagsData,
-        this.timeframe,
         this.queue,
-        this.isEditMode,
       );
+      this.filters = normaliseTagFilters(this.filters, availableYears);
+
+      const filterOptions = {
+        ...this.filters,
+        committedTagsData: tagsData,
+      };
+
+      const { stats, tripTypeMap, tripStatusMap, matchingTripSet } =
+        calculateTagStats(
+          expenses,
+          tagsData,
+          this.timeframe,
+          this.queue,
+          this.isEditMode,
+          filterOptions,
+        );
+
+      const activeSummaryItems = buildTagFilterSummaryItems({
+        statuses: this.filters.statuses,
+        years: this.filters.years,
+        availableYears,
+        currentYear,
+        includeDefault: false,
+      });
+
       this.tagsSubList.render(
         this.selectedTag.name,
         stats,
         tripTypeMap,
         tripStatusMap,
+        {
+          matchingTripSet,
+          activeSummaryItems,
+        },
       );
     } else if (this.viewMode === "details" && this.selectedTag) {
       this.tagsDetails.render(
@@ -183,6 +246,55 @@ class TagsComponent {
       }
       this.tagsAddTrip.init(this.targetTypeName);
     }
+  }
+
+  // --- Shared Filter Handlers ---
+
+  handleStatusFilterChange(statuses) {
+    const tagsData = store.getState("tags") || {};
+    const { availableYears } = getAvailableTagYears(tagsData, this.queue);
+    this.filters = normaliseTagFilters(
+      { ...this.filters, statuses },
+      availableYears,
+    );
+    this.render();
+  }
+
+  handleYearsFilterChange(years) {
+    const tagsData = store.getState("tags") || {};
+    const { availableYears } = getAvailableTagYears(tagsData, this.queue);
+    this.filters = normaliseTagFilters(
+      { ...this.filters, years },
+      availableYears,
+    );
+    this.render();
+  }
+
+  handleCurrentYearToggle() {
+    const tagsData = store.getState("tags") || {};
+    const { availableYears, currentYear } = getAvailableTagYears(
+      tagsData,
+      this.queue,
+    );
+    if (!currentYear) return;
+
+    const current = normaliseTagFilters(this.filters, availableYears);
+    const isCurrentOnly =
+      Array.isArray(current.years) &&
+      current.years.length === 1 &&
+      current.years[0] === currentYear;
+
+    const nextYears = isCurrentOnly ? null : [currentYear];
+    this.filters = normaliseTagFilters(
+      { ...current, years: nextYears },
+      availableYears,
+    );
+    this.render();
+  }
+
+  handleResetFilters() {
+    this.filters = createDefaultTagFilters();
+    this.render();
   }
 
   handleUserChange() {
