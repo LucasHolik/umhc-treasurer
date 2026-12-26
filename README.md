@@ -14,10 +14,11 @@ This project decouples the User Interface (the website) from the Data (Google Sh
   - Add, edit, and delete transactions (full-access mode).
   - **Split Transactions:** Break down a single bank entry into multiple categories or projects.
   - Bulk operations and filtering.
-  - **Range selection:** Shift+click a transaction checkbox to select every row between the last click and the Shift click, and Ctrl/Cmd+click to toggle a single row without clearing the others. The same works in the transaction and analysis filter lists, Tags, Add Trip and the AI review dialog.
+  - **Range selection:** Shift+click a transaction checkbox to select every row between the last click and the Shift click, and Ctrl/Cmd+click to toggle a single row without clearing the others. The same works in the transaction, analysis and Tags status/committee-year filter lists, Tags, Add Trip and the AI review dialog.
 - **Tagging System:**
-  - Robust categorization (Category, Trip/Event, Type).
+  - Robust categorisation (Category, Trip/Event, Type).
   - "Smart" relationship mapping (e.g., specific Trips belong to specific Types).
+  - **Status & Committee-Year Filtering:** Filter Trip Types, Trip/Event Tags and the Trip Type drill-down together by trip status and automatically detected `N/N+1` committee year (such as `25/26` or `26/27`), with a **Current year** quick toggle, **Reset filters**, and an in-app explanation of how filtering works. Trip Type totals recalculate from matching trips, empty Trip Types hide while filtering outside Edit Mode, and unsaved status or Type edits stay visible until saved.
   - Sorting the Trip/Event table by Status or Type keeps a row in place while its status, type or name change is still pending; the new order applies after saving.
   - **AI Tag Suggestions (optional):** select transactions that are missing a tag and get proposed Trip/Event and Category values from an LLM provider, edit suggestions or pick missing tags manually in the review popup, and apply ticked rows like any other tagging. Nothing is saved without approval, and the feature stays off until a provider key is configured. Editor only.
 - **Analysis:** Visual charts and data tables to track spending trends.
