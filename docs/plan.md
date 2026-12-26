@@ -188,4 +188,4 @@ formatting clean; run in Linux cloud container).
     neutral surface matching `.stats-summary`.
   - Full `npm run check` passes with zero modified existing tests.
 - **Existing tests affected:** None.
-- **Status:** `todo`
+- **Status:** `done`

@@ -625,3 +625,100 @@ test("Current year and Reset filters buttons include shared secondary-btn class 
   );
   assert.equal(activeCyBtn.classList.contains("is-active"), true);
 });
+
+test("mobile disclosure controls carry shared button classes and preserve filter group hooks", () => {
+  const { root, instance } = mountFilters({
+    statuses: ["Active"],
+    years: ["26/27"],
+    availableYears: ["26/27", "25/26", NO_COMMITTEE_YEAR],
+    currentYear: "26/27",
+    isFilterActive: true,
+    isMobile: true,
+  });
+
+  const disclosure = root.querySelector(".tags-filters-disclosure");
+  assert.ok(disclosure);
+  assert.equal(disclosure.classList.contains("mobile-disclosure"), true);
+  assert.ok(disclosure.querySelector(".mobile-disclosure__header"));
+  assert.ok(disclosure.querySelector(".mobile-disclosure__toggle"));
+  assert.ok(
+    disclosure.querySelector(
+      ".mobile-disclosure__actions.tags-filters-disclosure__actions",
+    ),
+  );
+
+  // Header Current year quick action carries shared secondary-btn + filter button classes.
+  const headerCurrentYearBtn = disclosure.querySelector(
+    '.mobile-disclosure__actions button[data-action="current-year"]',
+  );
+  assert.ok(headerCurrentYearBtn);
+  assert.equal(headerCurrentYearBtn.classList.contains("secondary-btn"), true);
+  assert.equal(
+    headerCurrentYearBtn.classList.contains("tags-filter-btn"),
+    true,
+  );
+  assert.equal(
+    headerCurrentYearBtn.classList.contains("tags-filter-btn--current-year"),
+    true,
+  );
+  assert.equal(headerCurrentYearBtn.classList.contains("is-active"), true);
+
+  // Mobile footer Reset filters carries shared secondary-btn + filter button classes.
+  const footerResetBtn = disclosure.querySelector(
+    '.tags-filters-mobile-footer button[data-action="reset-filters"]',
+  );
+  assert.ok(footerResetBtn);
+  assert.equal(footerResetBtn.classList.contains("secondary-btn"), true);
+  assert.equal(footerResetBtn.classList.contains("tags-filter-btn"), true);
+  assert.equal(
+    footerResetBtn.classList.contains("tags-filter-btn--reset"),
+    true,
+  );
+
+  // Help icon button keeps its circular icon class without inheriting secondary-btn padding.
+  const footerHelpBtn = disclosure.querySelector(
+    '.tags-filters-mobile-footer button[data-action="help"]',
+  );
+  assert.ok(footerHelpBtn);
+  assert.equal(footerHelpBtn.classList.contains("tags-filter-help-btn"), true);
+  assert.equal(footerHelpBtn.classList.contains("secondary-btn"), false);
+
+  // Status and committee-year inset groups keep their hooks and checked classes on mobile.
+  assert.ok(
+    disclosure.querySelector(
+      '.tags-filter-options[data-filter-group="status"]',
+    ),
+  );
+  assert.ok(
+    disclosure.querySelector('.tags-filter-options[data-filter-group="year"]'),
+  );
+  assert.equal(
+    groupBox(root, "status", "Active")
+      .closest(".tags-filter-pill")
+      .classList.contains("tags-filter-pill--checked"),
+    true,
+  );
+  assert.equal(
+    groupBox(root, "status", "Completed")
+      .closest(".tags-filter-pill")
+      .classList.contains("tags-filter-pill--checked"),
+    false,
+  );
+
+  // Re-rendering with all years clears is-active while keeping shared button classes.
+  instance.render({
+    statuses: ["Active"],
+    years: null,
+    availableYears: ["26/27", "25/26", NO_COMMITTEE_YEAR],
+    currentYear: "26/27",
+    isFilterActive: true,
+    isMobile: true,
+  });
+
+  const inactiveCyBtn = disclosure.querySelector(
+    '.mobile-disclosure__actions button[data-action="current-year"]',
+  );
+  assert.equal(inactiveCyBtn.classList.contains("secondary-btn"), true);
+  assert.equal(inactiveCyBtn.classList.contains("tags-filter-btn"), true);
+  assert.equal(inactiveCyBtn.classList.contains("is-active"), false);
+});

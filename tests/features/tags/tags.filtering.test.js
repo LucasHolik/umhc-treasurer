@@ -797,3 +797,83 @@ test("desktop TagsList renders Tabs -> Filters -> Search -> Table with .tags-fil
   openTab(root, "Trip/Event");
   assertDesktopOrder();
 });
+
+test("TagsSubList renders its active-filter summary banner cleanly with label and chips on desktop and mobile", () => {
+  const assertBanner = (root, expectedChips) => {
+    const banner = root.querySelector(".tags-sublist-filter-summary");
+    assert.ok(banner, "summary banner should render when filters are active");
+    assert.equal(banner.classList.contains("mobile-summary-row"), true);
+
+    const label = banner.querySelector(".mobile-summary-row__label");
+    assert.ok(label, "summary banner should include the Active filters label");
+    assert.equal(label.textContent.trim(), "Active filters:");
+
+    const chips = Array.from(
+      banner.querySelectorAll(".mobile-summary-row__item"),
+    ).map((chip) => chip.textContent.trim());
+    assert.deepEqual(chips, expectedChips);
+  };
+
+  // Desktop drill-down with narrowed year and status filters.
+  const desktop = mountTags({ isMobile: false });
+  currentYearButton(desktop.root).click();
+  clickCheckbox(filterBox(desktop.root, "status", "Completed"));
+  rowFor(desktop.root, "Trips 26/27").click();
+  assertBanner(desktop.root, ["Current year: 26/27", "3 of 4 statuses"]);
+
+  // Clean up desktop instance before mounting mobile viewport.
+  desktop.component.destroy();
+  desktop.root.remove();
+
+  // Mobile drill-down with shared disclosure button classes and active summary chips.
+  const mobile = mountTags({ isMobile: true });
+  const disclosure = mobile.root.querySelector(".tags-filters-disclosure");
+  assert.ok(disclosure);
+  const mobileCurrentYearBtn = disclosure.querySelector(
+    '.mobile-disclosure__actions button[data-action="current-year"]',
+  );
+  assert.ok(mobileCurrentYearBtn);
+  assert.equal(mobileCurrentYearBtn.classList.contains("secondary-btn"), true);
+  assert.equal(
+    mobileCurrentYearBtn.classList.contains("tags-filter-btn"),
+    true,
+  );
+
+  disclosure.querySelector(".mobile-disclosure__toggle").click();
+  mobileCurrentYearBtn.click();
+  clickCheckbox(filterBox(mobile.root, "status", "Completed"));
+
+  const mobileResetBtn = disclosure.querySelector(
+    '.tags-filters-mobile-footer button[data-action="reset-filters"]',
+  );
+  assert.ok(mobileResetBtn);
+  assert.equal(mobileResetBtn.classList.contains("secondary-btn"), true);
+  assert.equal(
+    mobileResetBtn.classList.contains("tags-filter-btn--reset"),
+    true,
+  );
+
+  const mobileHelpBtn = disclosure.querySelector(
+    '.tags-filters-mobile-footer button[data-action="help"]',
+  );
+  assert.ok(mobileHelpBtn);
+  assert.equal(mobileHelpBtn.classList.contains("tags-filter-help-btn"), true);
+
+  const trips26Card = Array.from(
+    mobile.root.querySelectorAll(".tag-mobile-card"),
+  ).find((card) => card.textContent.includes("Trips 26/27"));
+  assert.ok(trips26Card, "Trips 26/27 mobile card should be visible");
+  trips26Card.click();
+
+  assertBanner(mobile.root, ["Current year: 26/27", "3 of 4 statuses"]);
+
+  // Resetting filters omits the summary banner on the next drill-down.
+  mobile.root.querySelector("#back-sublist-btn").click();
+  resetButton(mobile.root).click();
+  const unfilteredCard = Array.from(
+    mobile.root.querySelectorAll(".tag-mobile-card"),
+  ).find((card) => card.textContent.includes("Trips 26/27"));
+  assert.ok(unfilteredCard);
+  unfilteredCard.click();
+  assert.equal(mobile.root.querySelector(".tags-sublist-filter-summary"), null);
+});

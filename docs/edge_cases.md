@@ -1555,3 +1555,20 @@ button classes and desktop filter placement are tested in
 `tests/features/tags/tags.filters.test.js` and
 `tests/features/tags/tags.filtering.test.js`; visual/hover checks remain manual
 (`D-008`).
+
+### E-126: Long summary chip in collapsed mobile Tags filter disclosure on very narrow (~320px) phones
+
+**Situation.** On a very narrow phone viewport (~320px), the collapsed
+`.tags-filters-disclosure` header displays `.mobile-summary-row__item` chips
+that inherit `white-space: nowrap` from `src/shared/mobile-disclosure.css`
+(unlike `.tags-sublist-filter-summary .mobile-summary-row__item`, which wraps).
+A long two-status chip such as `"Investment, Completed Investment"` can clip
+horizontally inside the collapsed disclosure header.
+
+**Expected.** Summary chips inside `.tags-filters-disclosure` wrap cleanly on
+very narrow phones without horizontal clipping.
+
+**Status.** Not handled. Low severity, discovered during Phase 12b Part 2
+review; expanding the disclosure or viewing the `TagsSubList` summary banner
+shows the full labels. Visual verification on desktop and `<= 768px` viewports
+remains manual (`D-008`).
