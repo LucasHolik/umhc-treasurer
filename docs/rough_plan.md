@@ -111,22 +111,22 @@ Script Properties restore marker (`BACKUP_RESTORE_IN_PROGRESS`) and locked
 full suite passes 571 tests, formatting is clean, and the user verified the
 deployed tool in Google Sheets.
 
-### Phase 12: Tags status and committee-year filtering (planned)
+### Phase 12: Tags status and committee-year filtering (done)
 
-Improve tag viewing on the Tags page with shared status and committee-year
-filtering across Trip Types, Trip/Event Tags and the Trip Type drill-down
-(`TagsSubList`), hidden on Category Tags (D-031, D-032). Committee years are
-detected frontend-only from `N/N+1` markers in Trip Type names (falling back to
-the Trip/Event name, then `No year`), with multi-select checkboxes for statuses
-and committee years (supporting Shift+click range selection per D-023), a
-**Current year** quick toggle targeting the latest detected year, a reset action
-and an in-app explanation of how filtering and year detection work. On Trip
-Types, totals recalculate from matching trips and empty Trip Types are hidden
-outside Edit Mode whenever a filter is active (option 3A), while pending status
-or Type edits stay visible under their committed filter values until saved
-(D-026). Definition of done: all parts are implemented and reviewed, new unit
-and DOM tests cover desktop and mobile flows without altering existing tests,
-and `npm run check` passes locally and in CI.
+Completed in pull request #29 and retired to
+[`completed_plan.md`](completed_plan.md). Added shared status and
+committee-year filtering across Trip Types, Trip/Event Tags and the Trip Type
+drill-down (`TagsSubList`), hidden on Category Tags (D-031, D-032). Committee
+years are detected frontend-only in `src/core/committee-year.js` from `N/N+1`
+markers in Trip Type names (falling back to the Trip/Event name, then
+`No year`), with multi-select checkboxes in `src/features/tags/tags.filters.js`
+supporting Shift+click range selection (D-023), a **Current year** quick
+toggle, **Reset filters**, mobile disclosure summary chips (D-004) and an
+in-app explanation modal. Trip Type totals recalculate from matching trips,
+empty Trip Types hide outside Edit Mode while filtering (option 3A), and
+pending status, Type or rename edits stay visible under their committed filter
+values until saved (D-026). The full suite passes 615 tests with formatting
+clean and no existing tests modified.
 
 ### Phase 13 and beyond
 
