@@ -128,6 +128,22 @@ pending status, Type or rename edits stay visible under their committed filter
 values until saved (D-026). The full suite passes 615 tests with formatting
 clean and no existing tests modified.
 
+### Phase 12b: Align Tags filtering UI with the site design system (planned)
+
+Rework the visual styling and layout of the Phase 12 Tags filter bar, mobile
+disclosure and Trip Type drill-down summary banner so they match the design
+system used across Transactions, Analysis and Tags -> Add Trip. Replace the
+bespoke `999px` capsule pill checkboxes and custom button styles with the
+site's native `.transaction-controls` dark toolbar surface, vertically stacked
+`.control-label` group headers, `#1a6b10` inset checkbox lists with `4px`
+corners and `.tag-checkbox-item`-style rows, shared `.secondary-btn` /
+`.refresh-btn`-style buttons, `Tabs -> Filters -> Search -> Table` desktop
+ordering, `40px` mobile touch targets aligned with `.tags-mobile-toolbar`, and
+a high-contrast dark neutral surface on the `TagsSubList` active-filter banner.
+Definition of done: both parts are implemented and reviewed without modifying
+existing tests, `npm run check` passes locally and in CI, and the desktop and
+mobile views visually match the rest of the site.
+
 ### Phase 13 and beyond
 
 To be agreed with the user. Features go here before any code is written, and
