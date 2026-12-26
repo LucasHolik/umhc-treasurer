@@ -11,3 +11,7 @@ function getBackupStatus() {
 function previewBackupRestore(jsonText) {
   return Service_Backup.previewRestore(jsonText);
 }
+
+function downloadBackup() {
+  return Service_Backup.exportBackup();
+}

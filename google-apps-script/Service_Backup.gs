@@ -71,6 +71,111 @@ const Service_Backup = {
       warnings: warnings,
     };
   },
+
+  /**
+   * Reads the stored spreadsheet snapshot under one script lock, refuses if a
+   * restore is marked in progress, encodes all cells into the versioned JSON
+   * envelope with SHA-256 checksum, and checks the 25 MiB UTF-8 byte limit.
+   * Performs zero writes to the spreadsheet or Drive.
+   *
+   * @returns {{
+   *   success: boolean,
+   *   filename?: string,
+   *   json?: string,
+   *   message?: string,
+   * }}
+   */
+  exportBackup: function () {
+    return Service_Lock.withScriptLock(function () {
+      if (_isRestoreInProgress()) {
+        return {
+          success: false,
+          message: "Cannot export backup while a restore is in progress.",
+        };
+      }
+
+      try {
+        const snapshotResult = Service_Sheet.readBackupSnapshot();
+        if (!snapshotResult || !snapshotResult.success) {
+          return {
+            success: false,
+            message:
+              (snapshotResult && snapshotResult.message) ||
+              "Failed to read spreadsheet data for backup.",
+          };
+        }
+
+        const snapshot = snapshotResult.snapshot;
+        const now = new Date();
+        const exportedAt = now.toISOString();
+        const filename = _formatBackupFilename(exportedAt);
+
+        const data = {
+          finances: {
+            headers: snapshot.finances.headers.slice(),
+            rows: _encodeSheetRows(
+              CONFIG.SHEET_NAME,
+              snapshot.finances.headers,
+              snapshot.finances.rows,
+            ),
+          },
+          tags: {
+            headers: snapshot.tags.headers.slice(),
+            rows: _encodeSheetRows(
+              CONFIG.TAGS_SHEET_NAME,
+              snapshot.tags.headers,
+              snapshot.tags.rows,
+            ),
+          },
+          splitTransactions: {
+            headers: snapshot.splitTransactions.headers.slice(),
+            rows: _encodeSheetRows(
+              CONFIG.SPLIT_SHEET_NAME,
+              snapshot.splitTransactions.headers,
+              snapshot.splitTransactions.rows,
+            ),
+          },
+          openingBalance: _encodeOpeningBalance(snapshot.openingBalance),
+        };
+
+        const envelopeWithoutChecksum = {
+          format: BACKUP_CONFIG.FORMAT,
+          version: BACKUP_CONFIG.VERSION,
+          exportedAt: exportedAt,
+          data: data,
+        };
+        const checksum = _computeBackupChecksum(envelopeWithoutChecksum);
+        const envelope = {
+          format: BACKUP_CONFIG.FORMAT,
+          version: BACKUP_CONFIG.VERSION,
+          exportedAt: exportedAt,
+          data: data,
+          checksum: checksum,
+        };
+
+        const json = JSON.stringify(envelope);
+        if (_exceedsBackupSizeLimit(json)) {
+          return {
+            success: false,
+            message: "Backup exceeds the 25 MiB size limit.",
+          };
+        }
+
+        return {
+          success: true,
+          filename: filename,
+          json: json,
+        };
+      } catch (error) {
+        console.error("Error exporting backup:", error);
+        return {
+          success: false,
+          message:
+            error && error.message ? error.message : "Failed to export backup.",
+        };
+      }
+    });
+  },
 };
 
 // --- Private constants & helpers -------------------------------------------
@@ -193,6 +298,44 @@ function _encodeBackupCell(value) {
     return { type: "date", value: value.toISOString() };
   }
   throw new Error("Unsupported cell type: " + typeof value);
+}
+
+function _formatBackupFilename(exportedAt) {
+  const stamp = exportedAt.slice(0, 19).replace(/:/g, "") + "Z";
+  return BACKUP_CONFIG.FORMAT + "-" + stamp + ".json";
+}
+
+function _encodeSheetRows(sheetName, headers, rows) {
+  const encoded = new Array(rows.length);
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    const encodedRow = new Array(row.length);
+    for (let c = 0; c < row.length; c++) {
+      try {
+        encodedRow[c] = _encodeBackupCell(row[c]);
+      } catch (error) {
+        throw new Error(
+          sheetName +
+            " row " +
+            (r + 2) +
+            " column '" +
+            headers[c] +
+            "': " +
+            error.message,
+        );
+      }
+    }
+    encoded[r] = encodedRow;
+  }
+  return encoded;
+}
+
+function _encodeOpeningBalance(value) {
+  try {
+    return _encodeBackupCell(value);
+  } catch (error) {
+    throw new Error("Config opening balance: " + error.message);
+  }
 }
 
 function _decodeBackupCell(value) {

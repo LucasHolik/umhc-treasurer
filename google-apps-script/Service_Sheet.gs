@@ -355,6 +355,66 @@ const Service_Sheet = {
     }
   },
 
+  /**
+   * Reads a raw, read-only snapshot of Finances, Tags, Split Transactions,
+   * the opening balance cell, and passkey presence for backup export. Never
+   * creates missing sheets, mutates Config layout, sorts rows, or returns
+   * passkey values. Excludes PENDING split rows by the Split Type column.
+   *
+   * @returns {{
+   *   success: boolean,
+   *   snapshot?: {
+   *     finances: { headers: string[], rows: Array<Array<*>> },
+   *     tags: { headers: string[], rows: Array<Array<*>> },
+   *     splitTransactions: { headers: string[], rows: Array<Array<*>> },
+   *     openingBalance: *,
+   *     hasPasskeys: { admin: boolean, viewer: boolean, any: boolean },
+   *   },
+   *   message?: string,
+   * }}
+   */
+  readBackupSnapshot: function () {
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+
+    const financesRes = _readRawTabForBackup(
+      spreadsheet,
+      CONFIG.SHEET_NAME,
+      CONFIG.HEADERS,
+    );
+    if (!financesRes.success) return financesRes;
+
+    const tagsRes = _readRawTabForBackup(
+      spreadsheet,
+      CONFIG.TAGS_SHEET_NAME,
+      CONFIG.TAGS_HEADERS,
+    );
+    if (!tagsRes.success) return tagsRes;
+
+    const splitTypeIndex = CONFIG.SPLIT_HEADERS.indexOf("Split Type");
+    const splitRes = _readRawTabForBackup(
+      spreadsheet,
+      CONFIG.SPLIT_SHEET_NAME,
+      CONFIG.SPLIT_HEADERS,
+      (row) => row[splitTypeIndex] !== CONFIG.SPLIT_TYPES.PENDING,
+    );
+    if (!splitRes.success) return splitRes;
+
+    const configSheet = spreadsheet.getSheetByName(CONFIG.CONFIG_SHEET);
+    const openingBalance = _readRawOpeningBalance(configSheet);
+    const passkeys = this.hasPasskeys();
+
+    return {
+      success: true,
+      snapshot: {
+        finances: financesRes.data,
+        tags: tagsRes.data,
+        splitTransactions: splitRes.data,
+        openingBalance: openingBalance,
+        hasPasskeys: passkeys,
+      },
+    };
+  },
+
   saveOpeningBalance: function (e) {
     try {
       if (!e || !e.parameter) {
@@ -729,4 +789,91 @@ function _parseAndNormalizeDateString(dateStr, rowIdentifier) {
     console.warn("Invalid date format:", dateStr, "at", rowIdentifier);
     return { dateObject: new Date(0), normalized: "" };
   }
+}
+
+function _headersMatchExact(actual, expected) {
+  if (!Array.isArray(actual) || actual.length !== expected.length) {
+    return false;
+  }
+  for (let i = 0; i < expected.length; i++) {
+    if (actual[i] !== expected[i]) return false;
+  }
+  return true;
+}
+
+function _readRawTabForBackup(
+  spreadsheet,
+  sheetName,
+  expectedHeaders,
+  rowPredicate,
+) {
+  const sheet = spreadsheet.getSheetByName(sheetName);
+  if (!sheet) {
+    return {
+      success: true,
+      data: { headers: expectedHeaders.slice(), rows: [] },
+    };
+  }
+
+  const lastRow = sheet.getLastRow();
+  const lastColumn = sheet.getLastColumn();
+  if (lastRow === 0 || lastColumn === 0) {
+    return {
+      success: true,
+      data: { headers: expectedHeaders.slice(), rows: [] },
+    };
+  }
+
+  const actualHeaders = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];
+  if (!_headersMatchExact(actualHeaders, expectedHeaders)) {
+    return {
+      success: false,
+      message:
+        "Cannot export backup: sheet '" +
+        sheetName +
+        "' has mismatched headers (expected [" +
+        expectedHeaders.join(", ") +
+        "]).",
+    };
+  }
+
+  if (lastRow === 1) {
+    return {
+      success: true,
+      data: { headers: expectedHeaders.slice(), rows: [] },
+    };
+  }
+
+  const rawRows = sheet
+    .getRange(2, 1, lastRow - 1, expectedHeaders.length)
+    .getValues();
+  const rows = rowPredicate ? rawRows.filter(rowPredicate) : rawRows;
+
+  return {
+    success: true,
+    data: { headers: expectedHeaders.slice(), rows: rows },
+  };
+}
+
+function _readRawOpeningBalance(configSheet) {
+  if (!configSheet) return "";
+  const value = configSheet.getRange(CONFIG.OPENING_BALANCE_CELL).getValue();
+  const isEmpty = value === "" || value === null || value === undefined;
+  if (!isEmpty) return value;
+
+  // Read-only fallback for sheets still on the legacy B1/B2 layout.
+  const legacyTitle = String(
+    configSheet.getRange("B1").getValue() || "",
+  ).trim();
+  if (legacyTitle === CONFIG.OPENING_BALANCE_TITLE) {
+    const legacyValue = configSheet.getRange("B2").getValue();
+    if (
+      legacyValue !== "" &&
+      legacyValue !== null &&
+      legacyValue !== undefined
+    ) {
+      return legacyValue;
+    }
+  }
+  return value;
 }

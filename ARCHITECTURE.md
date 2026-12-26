@@ -105,14 +105,14 @@ conventions rather than enforced boundaries.
 | File                                                          | Responsibility                                                                                                                                                                                    |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`Code.gs`](google-apps-script/Code.gs)                       | JSONP router (`doGet`), action allow-lists, the consistent `getAppData` read, response helpers, sanitisation.                                                                                     |
-| [`Backup.gs`](google-apps-script/Backup.gs)                   | Thin `google.script.run` entry points for the bound-script backup tool (`getBackupStatus`, `previewBackupRestore`). Exposes no public JSONP actions.                                              |
+| [`Backup.gs`](google-apps-script/Backup.gs)                   | Thin `google.script.run` entry points for the bound-script backup tool (`getBackupStatus`, `downloadBackup`, `previewBackupRestore`). Exposes no public JSONP actions.                            |
 | [`Config.gs`](google-apps-script/Config.gs)                   | Sheet names, canonical column headers and split types, Config cell addresses, `LOCK_TIMEOUT_MS` (10 s), the AI provider registry, and `BACKUP_CONFIG`.                                            |
 | [`Service_AI.gs`](google-apps-script/Service_AI.gs)           | Tag suggestions: Script Properties settings, prompt, provider call, reply validation, redacted failure log, and `authorizeAi` for the one-time external-request grant. Only `UrlFetchApp` caller. |
 | [`Service_Auth.gs`](google-apps-script/Service_Auth.gs)       | Login, signature verification, timestamp window, per-write nonce, brute-force lockout.                                                                                                            |
-| [`Service_Backup.gs`](google-apps-script/Service_Backup.gs)   | Versioned backup envelope, cell codec, canonical SHA-256 checksum verification, restore-marker status, and read-only `previewRestore`.                                                            |
+| [`Service_Backup.gs`](google-apps-script/Service_Backup.gs)   | Versioned backup envelope, cell codec, canonical SHA-256 checksum, restore-marker status, locked `exportBackup`, and read-only `previewRestore`.                                                  |
 | [`Service_Session.gs`](google-apps-script/Service_Session.gs) | Session creation, validation and invalidation, cached for 1 hour.                                                                                                                                 |
 | [`Service_Lock.gs`](google-apps-script/Service_Lock.gs)       | `withScriptLock(fn, timeoutMs)`, the only LockService caller. Re-entrant.                                                                                                                         |
-| [`Service_Sheet.gs`](google-apps-script/Service_Sheet.gs)     | Finances rows, opening balance, read-only passkey-presence check, Config layout migration, tag changes applied to expenses.                                                                       |
+| [`Service_Sheet.gs`](google-apps-script/Service_Sheet.gs)     | Finances rows, opening balance, raw backup snapshot and passkey-presence reads, Config layout migration, tag changes applied to expenses.                                                         |
 | [`Service_Tags.gs`](google-apps-script/Service_Tags.gs)       | Tag lists, `TripTypeMap`, `TripStatusMap`, and batched tag operations.                                                                                                                            |
 | [`Service_Split.gs`](google-apps-script/Service_Split.gs)     | Split groups, revert, edit, history, stale `PENDING` cleanup.                                                                                                                                     |
 
@@ -179,7 +179,7 @@ component, the Transactions component, AI suggestion logic and review dialog,
 the checkbox range binder, sortable table selection, the transaction and
 analysis filter lists, analysis controls, and the backend router, roles, auth,
 sanitisation, locking, tag batches, splits, opening balance, AI suggestion
-action, and backup format and preview. `tests/setup.js` registers a browser-like environment with
+action, and backup format, preview and export. `tests/setup.js` registers a browser-like environment with
 happy-dom, so browser modules import cleanly; the backend harness loads the
 `.gs` files into a Node `vm`.
 

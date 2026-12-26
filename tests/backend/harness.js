@@ -262,10 +262,10 @@ function createClockDate(clock) {
  * Builds a fresh backend harness.
  *
  * @param {object} [options]
- * @param {Record<string, Array<Array<*>>>} [options.sheets] Sheet name to rows
- *   (including the header row). These replace the matching default sheets;
- *   other defaults remain. Defaults: Config with the test passkeys and opening
- *   balance 0, and Finances with CONFIG.HEADERS.
+ * @param {Record<string, Array<Array<*>> | null>} [options.sheets] Sheet name to rows
+ *   (including the header row), or null to omit a default sheet. These replace
+ *   the matching default sheets; other defaults remain. Defaults: Config with
+ *   the test passkeys and opening balance 0, and Finances with CONFIG.HEADERS.
  * @param {{ admin?: string, viewer?: string }} [options.secrets] Passkeys used
  *   for login, defaulting to "admin-pass" and "viewer-pass". They are also
  *   written into the default Config sheet.
@@ -332,6 +332,7 @@ export function createBackend(options = {}) {
     ...defaultSheets,
     ...(options.sheets || {}),
   })) {
+    if (rows === null) continue;
     const sheet =
       fakes.spreadsheet.getSheetByName(name) ||
       fakes.spreadsheet.insertSheet(name);
@@ -728,6 +729,10 @@ export function createBackend(options = {}) {
     /** Test-only: whether the fake script lock is currently held. */
     isScriptLockHeld() {
       return fakes.lock.hasLock();
+    },
+    /** Test-only: total successful script lock acquisitions so far. */
+    getScriptLockAcquisitions() {
+      return fakes.lock.getAcquisitionCount();
     },
     /**
      * Test-only: remove Service_Split.restoreTagInSplits from this backend's

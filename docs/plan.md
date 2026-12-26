@@ -149,7 +149,7 @@ unchanged.
 
 **Existing tests affected.** None.
 
-**Status.** todo
+**Status.** done
 
 ### Part 3: Restore safely and fail closed
 

@@ -538,11 +538,13 @@ function createCache(now = Date.now) {
 
 function createLock() {
   let held = false;
+  let acquisitions = 0;
 
   return {
     tryLock() {
       if (held) return false;
       held = true;
+      acquisitions += 1;
       return true;
     },
 
@@ -558,6 +560,12 @@ function createLock() {
     // test can force Service_Lock.withScriptLock down the busy path.
     hold() {
       held = true;
+    },
+
+    // Test-only: count successful tryLock acquisitions so tests can assert one
+    // lock covers an entire multi-sheet operation.
+    getAcquisitionCount() {
+      return acquisitions;
     },
   };
 }

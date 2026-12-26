@@ -1297,3 +1297,41 @@ restorable, surfacing each anomaly under `warnings` rather than `errors`.
 
 **Status.** Handled (`Service_Backup.previewRestore`). Tested in
 `tests/backend/backup-format.test.js`.
+
+### E-108: Exporting from a sheet with an un-migrated legacy Config layout
+
+**Situation.** The `Config` tab still uses the old layout (`B1 === "Initial Balance"`,
+opening balance in `B2`, and `C2` empty).
+
+**Expected.** Backup export reads `B2` as `openingBalance` without migrating or
+writing to the `Config` tab.
+
+**Status.** Handled (`Service_Sheet.readBackupSnapshot` checks `B1` and falls
+back to `B2` read-only). Tested in `tests/backend/backup-export.test.js`.
+
+### E-109: An existing app tab is completely blank or has extra columns during export
+
+**Situation.** One of `Finances`, `Tags`, or `Split Transactions` exists with
+zero non-blank rows/columns, or contains columns beyond the canonical header
+list.
+
+**Expected.** A completely blank tab exports as an empty dataset with canonical
+headers and no sheet write. A tab with extra columns or mismatched headers
+refuses export with an error naming the tab rather than silently truncating or
+mislabelling columns.
+
+**Status.** Handled (`Service_Sheet.readBackupSnapshot`). Tested in
+`tests/backend/backup-export.test.js`.
+
+### E-110: `hasPasskeys()` on an un-migrated legacy Config sheet
+
+**Situation.** `Config` still has `B1 === "Initial Balance"` and a non-empty
+string in `B2` (the legacy opening balance), with no viewer passkey.
+
+**Expected.** `Service_Sheet.hasPasskeys()` does not mistake the legacy opening
+balance cell `B2` for a viewer passkey.
+
+**Status.** Not handled yet. `Service_Sheet.hasPasskeys()` currently reads `B2`
+directly without checking `B1 === "Initial Balance"`. Does not affect backup
+export (passkeys are never exported); low impact during preview on an
+un-migrated sheet.
