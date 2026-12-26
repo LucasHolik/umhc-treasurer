@@ -128,21 +128,21 @@ pending status, Type or rename edits stay visible under their committed filter
 values until saved (D-026). The full suite passes 615 tests with formatting
 clean and no existing tests modified.
 
-### Phase 12b: Align Tags filtering UI with the site design system (planned)
+### Phase 12b: Align Tags filtering UI with the site design system (done)
 
-Rework the visual styling and layout of the Phase 12 Tags filter bar, mobile
-disclosure and Trip Type drill-down summary banner so they match the design
-system used across Transactions, Analysis and Tags -> Add Trip. Replace the
-bespoke `999px` capsule pill checkboxes and custom button styles with the
-site's native `.transaction-controls` dark toolbar surface, vertically stacked
-`.control-label` group headers, `#1a6b10` inset checkbox lists with `4px`
-corners and `.tag-checkbox-item`-style rows, shared `.secondary-btn` /
-`.refresh-btn`-style buttons, `Tabs -> Filters -> Search -> Table` desktop
-ordering, `40px` mobile touch targets aligned with `.tags-mobile-toolbar`, and
-a high-contrast dark neutral surface on the `TagsSubList` active-filter banner.
-Definition of done: both parts are implemented and reviewed without modifying
-existing tests, `npm run check` passes locally and in CI, and the desktop and
-mobile views visually match the rest of the site.
+Completed in pull request #29 alongside Phase 12 and retired to
+[`completed_plan.md`](completed_plan.md). Reworked the desktop and mobile Tags
+filter bar, mobile disclosure and Trip Type drill-down summary banner to match
+Transactions, Analysis and Tags -> Add Trip: `.transaction-controls` dark
+toolbar surface, vertically stacked `.control-label` group headers, `#1a6b10`
+inset checkbox lists with `4px` corners and flat `.tag-checkbox-item`-style
+rows (isolated from dynamically injected `analysis.css` and Safari 14.1+ safe
+with no `:has()`), shared `.secondary-btn` / `.refresh-btn`-style buttons,
+`Tabs -> Filters -> Search -> Table` desktop ordering, `40px` mobile touch
+targets aligned with `.tags-mobile-toolbar`, and a dark neutral `.stats-summary`
+surface on the `TagsSubList` active-filter banner. The full suite passes 619
+tests with formatting clean and no existing tests modified, and the user
+verified the restyled UI.
 
 ### Phase 13 and beyond
 
