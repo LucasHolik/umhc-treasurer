@@ -40,6 +40,7 @@ components call `ApiService` directly, so do not treat the rule as enforced.
 | [`src/core/utils.js`](src/core/utils.js)                     | Currency, dates, timeframes, deep clone and equality, escaping.                              | `formatCurrency`, `parseAmount`, `parseDate`, `filterTransactionsByTimeframe`, `deepClone`, `deepEqual`, `escapeHtml`, `debounce` |
 | [`src/core/financial.logic.js`](src/core/financial.logic.js) | Balance maths, including the inversion for `Manual` historical rows.                         | `calculateFinancials(openingBalance, transactions)` -> totals and balance                                                         |
 | [`src/core/trip-status.js`](src/core/trip-status.js)         | The four Trip/Event statuses and the rules for current versus past.                          | `normaliseTripStatus`, `isPastTripStatus`, `getTripStatusStyle`, `getNextTripStatus`, `partitionTripsByStatus(trips, statusMap)`  |
+| [`src/core/committee-year.js`](src/core/committee-year.js)   | Frontend-only `N/N+1` committee-year parsing, sorting and label formatting for tags (D-031). | `NO_COMMITTEE_YEAR`, `extractCommitteeYear`, `compareCommitteeYears`, `getLatestCommitteeYear`, `formatCommitteeYearLabel`        |
 | [`src/core/config.js`](src/core/config.js)                   | Paths for the logo and the chart library.                                                    | `CONFIG`                                                                                                                          |
 
 ### Services
@@ -70,10 +71,11 @@ login or app, owns the initial load and enforces role-based routing.
 Pure helpers sit beside the components: `transactions.logic.js` (`filterData`,
 `sortData`, `buildTagSelectorOptions`), `transactions.suggestions.js` (row selection, the missing-tag display filter,
 batching, reconciliation, review-row assembly, pending merge) and `tags.logic.js` (virtual
-tag lists, stats, queue optimisation, `resolveSaveFailure`, and
-`getCommittedTripSortValues`, which gives the Trip/Event Status and Type
-columns their sort keys from the committed tags data, resolving a pending
-rename back to the committed name).
+tag lists, stats with optional filtered Trip Type roll-ups, queue optimisation, `resolveSaveFailure`,
+`getCommittedTripSortValues`, and shared status/committee-year filtering helpers:
+`createDefaultTagFilters`, `normaliseTagFilters`, `isTagFilterActive`, `resolveTripCommitteeYear`,
+`getAvailableTagYears`, `getCommittedTripFilterValues`, `matchesTripFilters`, `filterVisibleTags`,
+keeping both sort and filter evaluation anchored to committed tags per D-026).
 `analysis.logic.js` (date ranges, filtering including `getTripsForTypes`,
 aggregation, CSV) imports the store, so it is not pure; see `AGENTS.md`
 section 10.2. The AI review dialog is
@@ -174,7 +176,7 @@ Defaults live in [`src/core/state.js`](src/core/state.js).
 
 The suite is in [`tests/`](tests/), which mirrors `src/`, plus
 [`tests/backend/`](tests/backend/harness.js) for the Apps Script backend. It
-covers utils, financial logic, transactions, tags, trip status, state, DOM,
+covers utils, financial logic, transactions, tags, trip status, committee year, state, DOM,
 Excel parsing, API helpers, analysis, the test helpers themselves, the Login
 component, the Transactions component, AI suggestion logic and review dialog,
 `TagSelector`,

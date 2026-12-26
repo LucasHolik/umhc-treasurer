@@ -110,7 +110,7 @@ failures, Prettier formatting clean; run in Linux cloud container).
   - Pure modules only (`src/core/committee-year.js` and `src/features/tags/tags.logic.js`); no DOM, store or API imports.
   - All new and existing tests pass via `npm run check` with formatting clean.
 - **Existing tests affected:** None.
-- **Status:** `todo`
+- **Status:** `done`
 
 ---
 

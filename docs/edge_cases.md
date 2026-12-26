@@ -1432,3 +1432,58 @@ or could not be confirmed, along with the appropriate next step.
 
 **Status.** Handled (`google-apps-script/BackupUI.html`). Tested in
 `tests/backend/backup-ui.test.js`.
+
+## Committee-year detection and Tags filtering
+
+### E-118: Non-consecutive year pairs, 3-part dates, long digit runs and century wrap (`99/00`)
+
+**Situation.** A tag name contains a non-consecutive pair (`25/27`, `25/25`,
+`26/25`), a 3-part date (`11/12/2025`, `2025-11-12`), long digit runs
+(`125/260`), multiple valid pairs, or a century-wrap pair (`99/00`).
+
+**Expected.** Reject non-consecutive pairs, 3-part dates and long digit runs;
+accept `99/00` (sorted older than `00/01` and `25/26` via a 70/69 century
+pivot); and pick the last valid pair when a name contains more than one. Avoid
+regex lookbehind so Safari 14.1+ (`D-004`) stays supported.
+
+**Status.** Handled (`src/core/committee-year.js`). Tested in
+`tests/core/committee-year.test.js`.
+
+### E-119: Prototype-property tag names during Tags filtering and stats roll-up
+
+**Situation.** A Trip/Event or Trip Type tag is literally named `toString`,
+`constructor` or `valueOf` (`E-035`) while computing available years, committed
+filter values, stats or filtered tag lists.
+
+**Expected.** Use own-property lookups so inherited `Object.prototype` values
+never leak into Type, Status or committee-year resolution.
+
+**Status.** Handled (`src/features/tags/tags.logic.js`). Tested in
+`tests/features/tags/tags.logic.test.js`.
+
+### E-120: Pending status, Trip Type, or rename edit while status/year filters are active
+
+**Situation.** An editor cycles a trip's status, changes its Trip Type, or
+renames a trip or Trip Type (including renaming the only Trip Type in the
+currently filtered committee year) before clicking **Save Changes**.
+
+**Expected.** Filter matching and `getAvailableTagYears` evaluate against
+committed values (`D-026`), so the edited tag stays visible until Save reloads
+committed tags.
+
+**Status.** Handled (`src/features/tags/tags.logic.js`). Tested in
+`tests/features/tags/tags.logic.test.js`.
+
+### E-121: Empty filter selections and newly added tags in Edit Mode
+
+**Situation.** The user unticks every status or every committee year, or adds a
+brand-new tag in Edit Mode while a status or committee-year filter is narrowed
+(including renaming or deleting that newly added tag before saving).
+
+**Expected.** An explicit empty selection hides all rows safely without
+collapsing back to "all years". In Edit Mode, `0`-transaction Trip Types stay
+visible and newly queued `add` tags stay visible even if they do not match the
+narrowed filter.
+
+**Status.** Handled (`src/features/tags/tags.logic.js`). Tested in
+`tests/features/tags/tags.logic.test.js`.
