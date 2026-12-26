@@ -79,7 +79,8 @@ keeping both sort and filter evaluation anchored to committed tags per D-026).
 `analysis.logic.js` (date ranges, filtering including `getTripsForTypes`,
 aggregation, CSV) imports the store, so it is not pure; see `AGENTS.md`
 section 10.2. The AI review dialog is
-its own module, `transactions.suggestions-modal.js`.
+its own module, `transactions.suggestions-modal.js`, and the Tags filter bar
+(`TagsFilters` and `buildTagFilterSummaryItems`) lives in `tags.filters.js`.
 
 ### Shared UI
 
@@ -92,7 +93,7 @@ is the range order, the anchor survives a re-render, and the callback receives
 the enabled ids between the anchor and the click plus the state to apply
 (D-023). `SortableTable` uses it for row selection, normalises selection ids to
 strings and exposes `getSelectedRows()`, `clearSelection()` and
-`onSelectionChange(selectedIds)`. The transaction and analysis filter lists,
+`onSelectionChange(selectedIds)`. The transaction, analysis and Tags status/committee-year filter lists,
 the Tags, Add Trip type filter and the AI review ticks bind the same helper.
 Standalone toggles such as accessibility mode and "Show new transactions only"
 are not groups and keep their normal click.
@@ -180,8 +181,8 @@ covers utils, financial logic, transactions, tags, trip status, committee year, 
 Excel parsing, API helpers, analysis, the test helpers themselves, the Login
 component, the Transactions component, AI suggestion logic and review dialog,
 `TagSelector`,
-the checkbox range binder, sortable table selection, the transaction and
-analysis filter lists, analysis controls, and the backend router, roles, auth, sanitisation, locking, tag batches, splits,
+the checkbox range binder, sortable table selection, the transaction,
+analysis and Tags filter panels, analysis controls, and the backend router, roles, auth, sanitisation, locking, tag batches, splits,
 opening balance, AI suggestion action, and backup format, preview, export,
 restore, menu and sidebar (`backup-ui.test.js` uses `SpreadsheetApp.getUi()` /
 `HtmlService` fakes and happy-dom; real Google Sheets UI checks remain manual).

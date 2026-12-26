@@ -195,7 +195,7 @@ failures, Prettier formatting clean; run in Linux cloud container).
     patterns.
   - All new and existing tests pass via `npm run check`.
 - **Existing tests affected:** None.
-- **Status:** `todo`
+- **Status:** `done`
 
 ---
 

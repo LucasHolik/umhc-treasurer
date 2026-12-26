@@ -661,6 +661,313 @@
   }
 }
 
+/* Tags Filter Panel & Drill-Down Active Filter Summary */
+.tags-filters-slot {
+  margin-bottom: 14px;
+}
+
+.tags-filters--desktop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.tags-filter-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tags-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tags-filter-group__label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.68);
+  white-space: nowrap;
+}
+
+.tags-filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tags-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.86rem;
+  line-height: 1.25;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.tags-filter-pill:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(240, 173, 78, 0.45);
+}
+
+.tags-filter-pill--checked {
+  border-color: rgba(240, 173, 78, 0.55);
+  background: rgba(240, 173, 78, 0.14);
+  color: #fff;
+}
+
+.tags-filter-pill--no-year {
+  font-style: italic;
+}
+
+.tags-filter-pill:focus-within {
+  outline: 2px solid #f0ad4e;
+  outline-offset: 2px;
+}
+
+.tags-filter-checkbox {
+  accent-color: #f0ad4e;
+  margin: 0;
+  cursor: pointer;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.tags-filter-checkbox:focus {
+  outline: none;
+}
+
+.tags-filter-status-icon {
+  font-weight: 700;
+  font-size: 0.95em;
+  line-height: 1;
+}
+
+.tags-filter-pill__label {
+  white-space: nowrap;
+}
+
+.tags-filter-empty {
+  font-size: 0.86rem;
+  font-style: italic;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.tags-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.tags-filter-btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(240, 173, 78, 0.65);
+  background: rgba(0, 0, 0, 0.2);
+  color: #f0ad4e;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.tags-filter-btn:hover:not(:disabled) {
+  background: rgba(240, 173, 78, 0.2);
+  border-color: #f0ad4e;
+  color: #fff;
+}
+
+.tags-filter-btn:focus,
+.tags-filter-btn:focus-visible {
+  outline: 2px solid #f0ad4e;
+  outline-offset: 2px;
+}
+
+.tags-filter-btn--current-year.is-active,
+.tags-filter-btn--current-year[aria-pressed="true"] {
+  background-color: #f0ad4e;
+  border-color: #f0ad4e;
+  color: #1b3817;
+  font-weight: 700;
+}
+
+.tags-filter-btn--current-year.is-active:hover:not(:disabled),
+.tags-filter-btn--current-year[aria-pressed="true"]:hover:not(:disabled) {
+  background-color: #eea236;
+  border-color: #eea236;
+  color: #1b3817;
+}
+
+.tags-filter-btn--reset {
+  border-color: rgba(255, 255, 255, 0.28);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.tags-filter-btn--reset:hover:not(:disabled) {
+  border-color: #f0ad4e;
+  background: rgba(240, 173, 78, 0.16);
+  color: #fff;
+}
+
+.tags-filter-help-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f0ad4e;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.tags-filter-help-btn:hover {
+  background: rgba(240, 173, 78, 0.2);
+  border-color: #f0ad4e;
+  color: #fff;
+}
+
+.tags-filter-help-btn:focus,
+.tags-filter-help-btn:focus-visible {
+  outline: 2px solid #f0ad4e;
+  outline-offset: 2px;
+}
+
+.tags-filter-help-modal {
+  text-align: left;
+  line-height: 1.5;
+}
+
+.tags-filter-help-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+
+.tags-filter-help-list li {
+  margin-bottom: 8px;
+}
+
+.tags-filter-help-list li:last-child {
+  margin-bottom: 0;
+}
+
+.tags-filter-help-tip {
+  margin: 0;
+  font-size: 0.9em;
+  font-style: italic;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.tags-sublist-filter-summary {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(240, 173, 78, 0.28);
+  background: rgba(240, 173, 78, 0.08);
+}
+
+@media (max-width: 768px) {
+  .tags-filters-slot {
+    margin-bottom: 12px;
+  }
+
+  .tags-filters-disclosure {
+    margin-bottom: 0;
+  }
+
+  .tags-filters-disclosure__actions {
+    align-items: center;
+  }
+
+  .tags-filters-disclosure__body {
+    display: block;
+  }
+
+  .tags-filters-mobile-body {
+    display: grid;
+    gap: 12px;
+  }
+
+  .tags-filter-group {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .tags-filter-pill {
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+
+  .tags-filter-btn--current-year {
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 0.84rem;
+  }
+
+  .tags-filters-mobile-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .tags-filters-mobile-footer .tags-filter-help-btn {
+    margin-left: auto;
+    width: 36px;
+    height: 36px;
+  }
+
+  .tags-sublist-filter-summary {
+    padding: 8px 12px;
+    margin-bottom: 12px;
+  }
+}
+
 @media (max-width: 540px) {
   .tags-mobile-toolbar__row--selectors {
     grid-template-columns: 1fr;

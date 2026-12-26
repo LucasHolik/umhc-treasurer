@@ -1487,3 +1487,28 @@ narrowed filter.
 
 **Status.** Handled (`src/features/tags/tags.logic.js`). Tested in
 `tests/features/tags/tags.logic.test.js`.
+
+### E-122: Shift+click range update followed by the native `change` event in `TagsFilters`
+
+**Situation.** In `TagsFilters`, Shift+clicking a Status or Committee Year
+checkbox triggers `bindCheckboxRange`'s capture callback first and then the
+checkbox's native `change` event for the clicked box.
+
+**Expected.** `onStatusChange` or `onYearsChange` fires once for the whole
+range rather than firing twice, and plain clicks afterwards work normally.
+
+**Status.** Handled (`src/features/tags/tags.filters.js` suppresses the
+trailing `change` for ids applied in the range, resetting on the next capture
+click and microtask). Tested in `tests/features/tags/tags.filters.test.js`.
+
+### E-123: `TagsFilters.destroy()` while the help modal stylesheet is still fetching
+
+**Situation.** The user clicks the `?` help button and `TagsFilters.destroy()`
+runs before `ModalComponent._ensureStylesLoaded()` finishes a slow initial
+network fetch of `modal.css` (longer than one microtask).
+
+**Expected.** The help modal does not mount after the component is destroyed.
+
+**Status.** Not handled beyond a single-microtask dismissal guard in
+`src/features/tags/tags.filters.js`. If `modal.css` takes multiple turns to
+load on first open, the alert dialog may still appear until dismissed. Low.
